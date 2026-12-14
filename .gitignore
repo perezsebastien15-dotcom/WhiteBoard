@@ -1,0 +1,11 @@
+.DS_Store
+Thumbs.db
+.env
+.env.*
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+.vscode/
+.idea/
+.claude/settings.local.json
