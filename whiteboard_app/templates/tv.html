@@ -118,9 +118,9 @@ socket.on("etat", e => {
     $("suivant").textContent = "Passer son tour";
     $("suivant").classList.toggle("cache", !absent);
   } else if (e.phase === "REVELATION") {
-    $("b-haut").textContent = "C'était :";
+    $("b-haut").innerHTML = e.trouveur ? `<b>${esc(e.trouveur.pseudo)}</b> a trouvé ! C'était :` : "Personne n'a trouvé… C'était :";
     $("b-mot").textContent = e.mot;
-    $("suivant").textContent = "Joueur suivant";
+    $("suivant").textContent = e.trouveur ? `Au tour de ${e.trouveur.pseudo}` : "Joueur suivant";
     $("suivant").classList.remove("cache");
   }
   $("fin").classList.toggle("cache", e.phase !== "REVELATION");

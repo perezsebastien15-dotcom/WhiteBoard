@@ -52,12 +52,13 @@ verrou = threading.Lock()
 def salle(code):
     if code not in salles:
         salles[code] = {"phase": "LOBBY", "joueurs": {}, "dessinateur": None, "cartes": [],
-                        "mot": None, "fin": 0, "manche": 0, "traits": [], "deja": set()}
+                        "mot": None, "fin": 0, "manche": 0, "traits": [], "deja": set(), "trouveur": None}
     return salles[code]
 
 
 def etat_public(s):
     d = s["joueurs"].get(s["dessinateur"])
+    t = s["joueurs"].get(s["trouveur"])
     return {
         "phase": s["phase"],
         "joueurs": [{"id": j["id"], "pseudo": j["pseudo"], "connecte": j["connecte"]}
@@ -65,6 +66,7 @@ def etat_public(s):
         "dessinateur": d and {"id": d["id"], "pseudo": d["pseudo"]},
         "reste": max(0, s["fin"] - time.time()) if s["phase"] == "DESSIN" else 0,
         "mot": s["mot"] if s["phase"] == "REVELATION" else None,
+        "trouveur": t and {"id": t["id"], "pseudo": t["pseudo"]},
     }
 
 
@@ -92,19 +94,20 @@ def tirer_cartes(s):
 
 
 def prochain_dessinateur(s):
-    ids = [i for i, j in s["joueurs"].items() if j["connecte"]]
-    if not ids:
-        return None
+    """Celui qui a trouvé, sinon le suivant dans l'ordre d'arrivée. Un téléphone en veille compte :
+    il reçoit ses cartes au réveil (sauter les déconnectés redonnait toujours la main au même)."""
+    if s["trouveur"] in s["joueurs"]:
+        return s["trouveur"]
     tous = list(s["joueurs"])
+    if not tous:
+        return None
     depart = tous.index(s["dessinateur"]) + 1 if s["dessinateur"] in tous else 0
-    for k in range(len(tous)):
-        i = tous[(depart + k) % len(tous)]
-        if s["joueurs"][i]["connecte"]:
-            return i
+    return tous[depart % len(tous)]
 
 
 def nouvelle_manche(code, s):
     s["dessinateur"] = prochain_dessinateur(s)
+    s["trouveur"] = None
     s["phase"] = "CHOIX"
     s["cartes"] = tirer_cartes(s)
     s["mot"] = None
@@ -262,7 +265,7 @@ def on_lobby(data):
     code = str(data.get("code", ""))[:8]
     with verrou:
         s = salle(code)
-        s["phase"], s["dessinateur"], s["traits"] = "LOBBY", None, []
+        s["phase"], s["dessinateur"], s["traits"], s["trouveur"] = "LOBBY", None, [], None
         s["manche"] += 1
         for jid in [i for i, j in s["joueurs"].items() if not j["connecte"]]:
             del s["joueurs"][jid]
@@ -291,10 +294,14 @@ def on_choisir(data):
 
 @socketio.on("trouve")
 def on_trouve(data):
+    """Le dessinateur désigne qui a trouvé : celui-là dessinera la manche suivante."""
     code = str(data.get("code", ""))[:8]
     with verrou:
         s = salle(code)
-        if dessinateur_actif(s):
+        d = dessinateur_actif(s)
+        qui = data.get("joueur")
+        if d and qui in s["joueurs"] and qui != d["id"]:
+            s["trouveur"] = qui
             reveler(code, s)
 
 

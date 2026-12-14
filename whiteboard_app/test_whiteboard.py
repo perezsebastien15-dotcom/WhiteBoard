@@ -52,8 +52,26 @@ a.emit("join", {"code": "ABCD", "player_id": ida})
 msgs = {m["name"]: m["args"][0] for m in a.get_received()}
 assert msgs["dessin"]["traits"] == s["traits"] and msgs["prive"]["mot"] == cartes[1]
 
-a.emit("trouve", {"code": "ABCD"})
-assert s["phase"] == "REVELATION" and recu(tv, "etat")[-1]["mot"] == cartes[1]
+idb = next(i for i in s["joueurs"] if i != ida)
+c = sio()
+c.emit("join", {"code": "ABCD", "pseudo": "Chloé"})
+idc = recu(c, "bienvenue")[0]["player_id"]
+a.emit("trouve", {"code": "ABCD", "joueur": ida})
+assert s["phase"] == "DESSIN", "on ne se désigne pas soi-même"
+a.emit("trouve", {"code": "ABCD", "joueur": idc})
+e = recu(tv, "etat")[-1]
+assert s["phase"] == "REVELATION" and e["mot"] == cartes[1] and e["trouveur"]["pseudo"] == "Chloé"
 tv.emit("suivant", {"code": "ABCD"})
-assert s["phase"] == "CHOIX" and s["dessinateur"] != ida and s["traits"] == []
+assert s["phase"] == "CHOIX" and s["dessinateur"] == idc and s["traits"] == [], "celui qui a trouvé dessine"
+
+# Personne n'a trouvé : rotation, même vers un téléphone en veille.
+c.emit("choisir", {"code": "ABCD", "index": 0})
+s["fin"] = 0
+wb.chrono("ABCD", s["manche"])
+assert s["phase"] == "REVELATION" and s["trouveur"] is None
+b.disconnect()
+tv.emit("suivant", {"code": "ABCD"})
+assert s["dessinateur"] == ida, "après Chloé (dernière arrivée), on revient au premier"
+tv.emit("suivant", {"code": "ABCD"})
+assert s["dessinateur"] == idb, "Bob déconnecté reste dans la rotation"
 print("OK")
