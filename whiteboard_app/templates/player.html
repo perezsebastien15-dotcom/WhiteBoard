@@ -14,6 +14,9 @@
 
   #rejoindre { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; }
   #rejoindre h1 { font-size: 40px; } #rejoindre h1 span { color: #fdd835; }
+  #rejoindre .ou { opacity: .6; font-size: 14px; }
+  #rejoindre a { color: #f3f5f8; opacity: .8; }
+  #erreur { color: #ff8a80; min-height: 20px; text-align: center; }
   #pseudo { font: inherit; font-size: 20px; padding: 12px 16px; border-radius: 12px; border: 0; width: min(100%, 320px); text-align: center; }
 
   #jeu { height: 100%; display: grid; grid-template: "haut" auto "corps" 1fr "outils" auto / 1fr; }
@@ -61,8 +64,12 @@
 <body>
   <div id="rejoindre">
     <h1>White<span>Board</span></h1>
+    {% if compte %}<button id="avec-compte" class="gros">Jouer en tant que {{ compte }}</button>
+    <div class="ou">ou en invité</div>{% endif %}
     <input id="pseudo" maxlength="16" placeholder="Ton pseudo" autocomplete="off">
     <button id="entrer" class="gros">Rejoindre</button>
+    {% if not compte and connexion %}<a href="{{ connexion }}">J'ai un compte : me connecter</a>{% endif %}
+    <div id="erreur"></div>
   </div>
 
   <div id="jeu" class="cache">
@@ -99,10 +106,17 @@ let traits = [], couleur = document.querySelector(".couleur").dataset.c;
 let base = 1, zoom = 1, vue = {k: 1, ox: 0, oy: 0}, dpr = 1;
 
 // --- Connexion -------------------------------------------------------------
-function rejoindre(pseudo) {
-  socket.emit("join", {code: CODE, pseudo, player_id: moi && moi.player_id});
+const COMPTE = {{ compte|tojson }};   // pseudo du compte du hub connecté, ou null (invité, ou le Pi)
+function rejoindre(pseudo, compte) {
+  socket.emit("join", {code: CODE, pseudo, compte, player_id: moi && moi.player_id});
 }
-socket.on("connect", () => { if (moi) rejoindre(moi.pseudo); });
+// Connecté au hub : on entre directement sous son pseudo, comme sur les autres jeux.
+socket.on("connect", () => {
+  if (moi) rejoindre(moi.pseudo, moi.compte);
+  else if (COMPTE) rejoindre(null, true);
+});
+socket.on("refus", d => { $("erreur").textContent = d.raison; });
+if (COMPTE) $("avec-compte").onclick = () => rejoindre(null, true);
 $("entrer").onclick = () => { const p = $("pseudo").value.trim(); if (p) rejoindre(p); };
 $("pseudo").onkeydown = e => { if (e.key === "Enter") $("entrer").click(); };
 socket.on("bienvenue", d => {
@@ -115,7 +129,7 @@ socket.on("prive", d => { prive = d; afficher(); });
 socket.on("etat", e => {
   if (!etat || e.phase !== etat.phase || e.dessinateur?.id !== etat.dessinateur?.id) prive = {};
   etat = e;
-  finLocale = Date.now() + e.reste * 1000;
+  finLocale = e.reste === null ? null : Date.now() + e.reste * 1000;
   afficher();
 });
 socket.on("dessin", d => { traits = d.traits; peindreTout(ctx, traits, vue); });
@@ -136,8 +150,13 @@ function afficher() {
     texte = jeDessine ? "À toi de dessiner !" : `${qui} choisit un mot…`;
     panneau = jeDessine ? "" : "Prépare-toi à deviner !";
   } else if (etat.phase === "DESSIN") {
-    texte = jeDessine ? `<small>Fais deviner :</small>${esc(prive.mot || "")}` : `${qui} dessine`;
-    panneau = "Regarde la TV et devine à voix haute !";
+    if (etat.mode === "libre") {
+      texte = jeDessine ? "<small>Dessin libre</small>À toi de dessiner !" : `${qui} dessine`;
+      panneau = "Regarde la TV !";
+    } else {
+      texte = jeDessine ? `<small>Fais deviner :</small>${esc(prive.mot || "")}` : `${qui} dessine`;
+      panneau = "Regarde la TV et devine à voix haute !";
+    }
   } else if (etat.phase === "REVELATION") {
     texte = "Manche terminée";
     const suivant = etat.trouveur?.id === moi.player_id ? "<br><b>Tu as trouvé : à toi de dessiner !</b>"
@@ -155,6 +174,7 @@ function afficher() {
   canvas.classList.toggle("cache", !dessin);
   $("outils").classList.toggle("cache", !dessin);
   if (!dessin) $("qui-trouve").classList.add("cache");
+  $("trouve").textContent = etat.mode === "libre" ? "Passer la main" : "Trouvé !";
   if (dessin && etaitCache) { zoom = 1; cadrer(); }
   tic();
 }
@@ -164,7 +184,7 @@ $("cartes").onclick = e => {
 };
 
 function tic() {
-  const s = etat && etat.phase === "DESSIN" ? Math.ceil(Math.max(0, finLocale - Date.now()) / 1000) : null;
+  const s = etat && etat.phase === "DESSIN" && finLocale !== null ? Math.ceil(Math.max(0, finLocale - Date.now()) / 1000) : null;
   $("chrono").textContent = s === null ? "" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   $("chrono").classList.toggle("urgent", s !== null && s <= 10);
 }
@@ -179,10 +199,12 @@ $("outils").onclick = e => {
     document.querySelectorAll("[data-c]").forEach(x => x.classList.toggle("actif", x === b));
   } else if (b.id === "recadrer") { zoom = 1; cadrer(); }
   else if (b.id === "trouve") {
+    const libre = etat.mode === "libre";
     const autres = etat.joueurs.filter(j => j.id !== moi.player_id);
-    $("qui-trouve").innerHTML = "<p>Qui a trouvé ?</p><div class=\"liste\">"
+    $("qui-trouve").innerHTML = `<p>${libre ? "Qui dessine ensuite ?" : "Qui a trouvé ?"}</p><div class="liste">`
       + autres.map(j => `<button data-j="${j.id}">${esc(j.pseudo)}</button>`).join("")
-      + "</div><button class=\"annuler\">Personne, je continue</button>";
+      + (libre ? `<button data-j="${moi.player_id}">Moi, page blanche</button>` : "")
+      + `</div><button class="annuler">${libre ? "Annuler" : "Personne, je continue"}</button>`;
     $("qui-trouve").classList.remove("cache");
   }
 };

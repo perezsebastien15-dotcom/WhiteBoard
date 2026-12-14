@@ -2,14 +2,17 @@
 la table devine à voix haute. Une salle par TV (code de 4 caractères dans le QR)."""
 import base64
 import io
+import json
 import os
 import random
+import re
 import socket
 import string
 import threading
 import time
 import uuid
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
+from urllib.request import Request, urlopen
 
 import qrcode
 from flask import Flask, redirect, render_template, request, url_for
@@ -22,6 +25,11 @@ COULEURS = ["#111111", "#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5", "#
 GOMME = "#ffffff"
 NB_CARTES = 3
 POINTS_MAX_LOT = 200
+MODES = ("cartes", "libre")     # libre : ni carte ni chrono, pour les jeux de société qui ont les leurs
+
+# Hub des comptes (VPS). Vide sur le Pi : tout le monde joue en invité.
+HUB_URL = os.environ.get("HUB_URL", "").rstrip("/")
+HUB_INTERNE = os.environ.get("HUB_INTERNE", HUB_URL).rstrip("/")   # le même hub, par le réseau Docker
 
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "mots.txt"), encoding="utf-8") as f:
     MOTS = list(dict.fromkeys(l.strip() for l in f if l.strip() and not l.startswith("#")))
@@ -52,7 +60,7 @@ verrou = threading.Lock()
 def salle(code):
     if code not in salles:
         salles[code] = {"phase": "LOBBY", "joueurs": {}, "dessinateur": None, "cartes": [],
-                        "mot": None, "fin": 0, "manche": 0, "traits": [], "deja": set(), "trouveur": None}
+                        "mot": None, "fin": 0, "manche": 0, "traits": [], "deja": set(), "trouveur": None, "mode": "cartes"}
     return salles[code]
 
 
@@ -61,10 +69,11 @@ def etat_public(s):
     t = s["joueurs"].get(s["trouveur"])
     return {
         "phase": s["phase"],
+        "mode": s["mode"],
         "joueurs": [{"id": j["id"], "pseudo": j["pseudo"], "connecte": j["connecte"]}
                     for j in s["joueurs"].values()],
         "dessinateur": d and {"id": d["id"], "pseudo": d["pseudo"]},
-        "reste": max(0, s["fin"] - time.time()) if s["phase"] == "DESSIN" else 0,
+        "reste": max(0, s["fin"] - time.time()) if s["phase"] == "DESSIN" and s["mode"] == "cartes" else None,
         "mot": s["mot"] if s["phase"] == "REVELATION" else None,
         "trouveur": t and {"id": t["id"], "pseudo": t["pseudo"]},
     }
@@ -108,8 +117,8 @@ def prochain_dessinateur(s):
 def nouvelle_manche(code, s):
     s["dessinateur"] = prochain_dessinateur(s)
     s["trouveur"] = None
-    s["phase"] = "CHOIX"
-    s["cartes"] = tirer_cartes(s)
+    s["phase"] = "CHOIX" if s["mode"] == "cartes" else "DESSIN"
+    s["cartes"] = tirer_cartes(s) if s["mode"] == "cartes" else []
     s["mot"] = None
     s["traits"] = []
     s["manche"] += 1    # invalide le chrono de la manche précédente
@@ -168,6 +177,19 @@ def ip_locale():
         s.close()
 
 
+def compte_hub(cookies):
+    """Compte du hub d'après le cookie de session du navigateur ({id, pseudo}), ou None."""
+    jeton = cookies.get("hub_session", "")
+    if not HUB_INTERNE or not re.fullmatch(r"[0-9a-f]{64}", jeton):
+        return None
+    try:
+        with urlopen(Request(HUB_INTERNE + "/api/me", headers={"Cookie": "hub_session=" + jeton}), timeout=4) as r:
+            u = json.load(r)
+        return {"id": int(u["id"]), "pseudo": str(u["pseudo"])[:16]}
+    except Exception:
+        return None     # pas connecté, ou hub injoignable : on joue en invité
+
+
 @app.route("/")
 def accueil():
     return redirect(url_for("tv", code=nouveau_code()))
@@ -185,7 +207,11 @@ def tv(code):
 
 @app.route("/play/<code>")
 def play(code):
-    return render_template("player.html", code=code, couleurs=COULEURS, gomme=GOMME)
+    compte = compte_hub(request.cookies)
+    retour = f"https://{request.host}/play/{code}"
+    return render_template("player.html", code=code, couleurs=COULEURS, gomme=GOMME,
+                           compte=compte and compte["pseudo"],
+                           connexion=f"{HUB_URL}/#/connexion?retour={quote(retour, safe='')}" if HUB_URL else "")
 
 
 # ---------------------------------------------------------------------------
@@ -205,18 +231,29 @@ def on_tv_join(data):
 @socketio.on("join")
 def on_join(data):
     code = str(data.get("code", ""))[:8]
-    pseudo = (str(data.get("pseudo") or "")).strip()[:16] or "Joueur"
+    compte = compte_hub(request.cookies) if data.get("compte") else None   # hors verrou : appel réseau
+    if data.get("compte") and not compte:
+        emit("refus", {"raison": "Connexion au compte expirée : reconnecte-toi ou joue en invité."})
+        return
+    pseudo = compte["pseudo"] if compte else (str(data.get("pseudo") or "")).strip()[:16] or "Joueur"
     jid = data.get("player_id")
     join_room(code)
     with verrou:
         s = salle(code)
         j = s["joueurs"].get(jid)
+        if compte and not (j and j.get("user") == compte["id"]):
+            # même compte depuis un autre appareil, ou jeton perdu : on reprend sa place
+            j = next((x for x in s["joueurs"].values() if x.get("user") == compte["id"]), None)
+        elif j and j.get("user"):
+            j = None    # une place de compte ne se reprend que par le compte
         if j:   # reconnexion : on rattache l'état existant au nouveau sid
+            jid = j["id"]
             j["sid"], j["connecte"] = request.sid, True
         else:
             jid = str(uuid.uuid4())
-            j = s["joueurs"][jid] = {"id": jid, "pseudo": pseudo, "sid": request.sid, "connecte": True}
-        emit("bienvenue", {"player_id": jid, "pseudo": j["pseudo"]})
+            j = s["joueurs"][jid] = {"id": jid, "pseudo": pseudo, "sid": request.sid, "connecte": True,
+                                     "user": compte and compte["id"]}
+        emit("bienvenue", {"player_id": jid, "pseudo": j["pseudo"], "compte": bool(j.get("user"))})
         emit("dessin", {"traits": s["traits"]})
         diffuser(code, s)
         if jid == s["dessinateur"]:
@@ -247,16 +284,17 @@ def on_start(data):
         if sum(j["connecte"] for j in s["joueurs"].values()) < 2:
             emit("refus", {"raison": "Il faut au moins 2 joueurs."})
             return
+        s["mode"] = data.get("mode") if data.get("mode") in MODES else "cartes"
         nouvelle_manche(code, s)
 
 
 @socketio.on("suivant")
 def on_suivant(data):
-    """TV : manche suivante. Accepté aussi pendant le choix, si le dessinateur a décroché."""
+    """TV : manche suivante, ou « Passer son tour » si le dessinateur a décroché."""
     code = str(data.get("code", ""))[:8]
     with verrou:
         s = salle(code)
-        if s["phase"] in ("CHOIX", "REVELATION"):
+        if s["phase"] != "LOBBY":
             nouvelle_manche(code, s)
 
 
@@ -294,13 +332,19 @@ def on_choisir(data):
 
 @socketio.on("trouve")
 def on_trouve(data):
-    """Le dessinateur désigne qui a trouvé : celui-là dessinera la manche suivante."""
+    """Le dessinateur désigne qui a trouvé : celui-là dessinera la manche suivante.
+    En libre, pas de mot à révéler : il passe la main directement (à lui-même pour repartir d'une page blanche)."""
     code = str(data.get("code", ""))[:8]
     with verrou:
         s = salle(code)
         d = dessinateur_actif(s)
         qui = data.get("joueur")
-        if d and qui in s["joueurs"] and qui != d["id"]:
+        if not d or qui not in s["joueurs"]:
+            return
+        if s["mode"] == "libre":
+            s["trouveur"] = qui
+            nouvelle_manche(code, s)
+        elif qui != d["id"]:
             s["trouveur"] = qui
             reveler(code, s)
 

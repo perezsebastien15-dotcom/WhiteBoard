@@ -75,3 +75,31 @@ assert s["dessinateur"] == ida, "après Chloé (dernière arrivée), on revient 
 tv.emit("suivant", {"code": "ABCD"})
 assert s["dessinateur"] == idb, "Bob déconnecté reste dans la rotation"
 print("OK")
+
+# Mode libre : ni carte ni chrono, le dessinateur passe la main (à lui-même = page blanche).
+tv.emit("lobby", {"code": "ABCD"})
+tv.emit("start", {"code": "ABCD", "mode": "libre"})
+assert s["phase"] == "DESSIN" and s["mode"] == "libre" and s["cartes"] == []
+assert recu(tv, "etat")[-1]["reste"] is None
+dess = s["dessinateur"]
+cli = {ida: a, idc: c}[dess]
+cli.emit("t_debut", {"code": "ABCD", "c": "#111111", "w": 12, "p": [5, 5]})
+cli.emit("trouve", {"code": "ABCD", "joueur": dess})
+assert s["phase"] == "DESSIN" and s["dessinateur"] == dess and s["traits"] == []
+autre = ida if dess == idc else idc
+cli.emit("trouve", {"code": "ABCD", "joueur": autre})
+assert s["dessinateur"] == autre
+
+# Compte du hub : même pseudo, et sa place se reprend depuis un autre appareil.
+wb.compte_hub = lambda cookies: {"id": 7, "pseudo": "Sebin"}
+h1 = sio()
+h1.emit("join", {"code": "ABCD", "compte": True})
+b1 = recu(h1, "bienvenue")[0]
+assert b1["pseudo"] == "Sebin" and b1["compte"]
+h2 = sio()
+h2.emit("join", {"code": "ABCD", "compte": True})
+assert recu(h2, "bienvenue")[0]["player_id"] == b1["player_id"]
+h3 = sio()
+h3.emit("join", {"code": "ABCD", "pseudo": "Pirate", "player_id": b1["player_id"]})
+assert recu(h3, "bienvenue")[0]["player_id"] != b1["player_id"], "une place de compte ne se reprend que par le compte"
+print("OK libre + compte")
