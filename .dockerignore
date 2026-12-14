@@ -1,0 +1,5 @@
+**/__pycache__
+.git
+*.zip
+install.sh
+whiteboard_app/test_whiteboard.py
