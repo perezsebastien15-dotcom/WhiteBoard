@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>WhiteBoard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body { background: #1d2733; color: #f3f5f8; font-family: system-ui, sans-serif; user-select: none; }
+  .cache { display: none !important; }
+  button { font: inherit; border: 0; border-radius: 12px; cursor: pointer; }
+  .gros { font-size: 20px; font-weight: 700; padding: 14px 28px; background: #fdd835; color: #1d2733; }
+
+  #rejoindre { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; }
+  #rejoindre h1 { font-size: 40px; } #rejoindre h1 span { color: #fdd835; }
+  #pseudo { font: inherit; font-size: 20px; padding: 12px 16px; border-radius: 12px; border: 0; width: min(100%, 320px); text-align: center; }
+
+  #jeu { height: 100%; display: grid; grid-template: "haut" auto "corps" 1fr "outils" auto / 1fr; }
+  #haut { grid-area: haut; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: #2a3646; }
+  #texte { flex: 1; font-size: 20px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #texte small { font-weight: 400; opacity: .7; font-size: 14px; display: block; }
+  #chrono { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  #chrono.urgent { color: #ff5252; }
+  #corps { grid-area: corps; position: relative; min-height: 0; }
+  #panneau { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+             gap: 16px; padding: 20px; text-align: center; font-size: 20px; }
+  #panneau .mot { font-size: 34px; font-weight: 900; color: #fdd835; }
+  #cartes { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 20px; }
+  #cartes p { text-align: center; opacity: .8; }
+  #cartes button { font-size: 22px; font-weight: 800; padding: 22px 16px; background: #f3f5f8; color: #1d2733;
+                   box-shadow: 0 4px 0 #9aa6b5; }
+  #tableau { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+
+  #outils { grid-area: outils; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px;
+            padding: 8px; background: #2a3646; }
+  .couleur { width: 36px; height: 36px; border-radius: 50%; border: 3px solid transparent; }
+  .couleur.actif, .outil.actif { border-color: #fdd835; box-shadow: 0 0 0 2px #1d2733 inset; }
+  .outil { height: 36px; padding: 0 12px; background: #3a4757; color: #f3f5f8; border: 3px solid transparent; font-size: 15px; }
+  #trouve { background: #43a047; color: #fff; font-weight: 800; }
+
+  .palette { display: contents; }
+  @media (orientation: landscape) {
+    #jeu { grid-template: "haut haut" auto "corps outils" 1fr / 1fr auto; }
+    #haut { padding: 4px 12px; }
+    #texte { font-size: 18px; }
+    #outils { flex-direction: column; flex-wrap: nowrap; overflow-y: auto; width: 96px; }
+    #outils .palette { display: grid; grid-template-columns: repeat(2, 36px); gap: 6px; }
+    #cartes { flex-direction: row; align-items: center; }
+    #cartes p { position: absolute; top: 8px; left: 0; right: 0; }
+    #cartes button { flex: 1; }
+  }
+</style>
+</head>
+<body>
+  <div id="rejoindre">
+    <h1>White<span>Board</span></h1>
+    <input id="pseudo" maxlength="16" placeholder="Ton pseudo" autocomplete="off">
+    <button id="entrer" class="gros">Rejoindre</button>
+  </div>
+
+  <div id="jeu" class="cache">
+    <div id="haut"><div id="texte"></div><div id="chrono"></div></div>
+    <div id="corps">
+      <div id="panneau"></div>
+      <div id="cartes" class="cache"></div>
+      <canvas id="tableau" class="cache"></canvas>
+    </div>
+    <div id="outils" class="cache">
+      <div class="palette">
+        {% for c in couleurs %}<button class="couleur{% if loop.first %} actif{% endif %}" data-c="{{ c }}" style="background:{{ c }}" aria-label="Couleur {{ loop.index }}"></button>{% endfor %}
+      </div>
+      <button class="outil" id="gomme" data-c="{{ gomme }}">Gomme</button>
+      <button class="outil" id="recadrer">Zoom ×1</button>
+      <button class="outil" id="trouve">Trouvé !</button>
+    </div>
+  </div>
+
+<script src="{{ url_for('static', filename='js/socket.io.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/tableau.js') }}"></script>
+<script>
+const CODE = "{{ code }}", GOMME = "{{ gomme }}";
+const STYLO = 12, LARGEUR_GOMME = 60;   // épaisseurs en unités du tableau à zoom ×1, divisées par le zoom
+const CLE = "whiteboard_" + CODE;
+const socket = io();
+const $ = id => document.getElementById(id);
+const canvas = $("tableau"), ctx = canvas.getContext("2d");
+
+let moi = JSON.parse(localStorage.getItem(CLE) || "null");
+let etat = null, prive = {}, finLocale = 0;
+let traits = [], couleur = document.querySelector(".couleur").dataset.c;
+let base = 1, zoom = 1, vue = {k: 1, ox: 0, oy: 0}, dpr = 1;
+
+// --- Connexion -------------------------------------------------------------
+function rejoindre(pseudo) {
+  socket.emit("join", {code: CODE, pseudo, player_id: moi && moi.player_id});
+}
+socket.on("connect", () => { if (moi) rejoindre(moi.pseudo); });
+$("entrer").onclick = () => { const p = $("pseudo").value.trim(); if (p) rejoindre(p); };
+$("pseudo").onkeydown = e => { if (e.key === "Enter") $("entrer").click(); };
+socket.on("bienvenue", d => {
+  moi = d;
+  localStorage.setItem(CLE, JSON.stringify(d));
+  $("rejoindre").classList.add("cache");
+  $("jeu").classList.remove("cache");
+});
+socket.on("prive", d => { prive = d; afficher(); });
+socket.on("etat", e => {
+  if (!etat || e.phase !== etat.phase || e.dessinateur?.id !== etat.dessinateur?.id) prive = {};
+  etat = e;
+  finLocale = Date.now() + e.reste * 1000;
+  afficher();
+});
+socket.on("dessin", d => { traits = d.traits; peindreTout(ctx, traits, vue); });
+
+// --- Écrans ----------------------------------------------------------------
+function afficher() {
+  if (!etat || !moi) return;
+  const jeDessine = etat.dessinateur && etat.dessinateur.id === moi.player_id;
+  const qui = etat.dessinateur ? esc(etat.dessinateur.pseudo) : "";
+  const dessin = jeDessine && etat.phase === "DESSIN";
+  const cartes = jeDessine && etat.phase === "CHOIX" && prive.cartes;
+  let texte = "", panneau = "";
+
+  if (etat.phase === "LOBBY") {
+    texte = esc(moi.pseudo);
+    panneau = `En attente du lancement sur la TV…<br><small>${etat.joueurs.length} joueur(s) connecté(s)</small>`;
+  } else if (etat.phase === "CHOIX") {
+    texte = jeDessine ? "À toi de dessiner !" : `${qui} choisit un mot…`;
+    panneau = jeDessine ? "" : "Prépare-toi à deviner !";
+  } else if (etat.phase === "DESSIN") {
+    texte = jeDessine ? `<small>Fais deviner :</small>${esc(prive.mot || "")}` : `${qui} dessine`;
+    panneau = "Regarde la TV et devine à voix haute !";
+  } else if (etat.phase === "REVELATION") {
+    texte = "Manche terminée";
+    panneau = `C'était :<div class="mot">${esc(etat.mot)}</div>`;
+  }
+  $("texte").innerHTML = texte;
+  $("panneau").innerHTML = panneau;
+  $("panneau").classList.toggle("cache", dessin || !!cartes);
+  $("cartes").classList.toggle("cache", !cartes);
+  if (cartes) {
+    $("cartes").innerHTML = "<p>Choisis ta carte</p>" + prive.cartes.map((m, i) => `<button data-i="${i}">${esc(m)}</button>`).join("");
+  }
+  const etaitCache = canvas.classList.contains("cache");
+  canvas.classList.toggle("cache", !dessin);
+  $("outils").classList.toggle("cache", !dessin);
+  if (dessin && etaitCache) { zoom = 1; cadrer(); }
+  tic();
+}
+$("cartes").onclick = e => {
+  const b = e.target.closest("button");
+  if (b) socket.emit("choisir", {code: CODE, index: +b.dataset.i});
+};
+
+function tic() {
+  const s = etat && etat.phase === "DESSIN" ? Math.ceil(Math.max(0, finLocale - Date.now()) / 1000) : null;
+  $("chrono").textContent = s === null ? "" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  $("chrono").classList.toggle("urgent", s !== null && s <= 10);
+}
+setInterval(tic, 250);
+
+// --- Outils ----------------------------------------------------------------
+$("outils").onclick = e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.c) {
+    couleur = b.dataset.c;
+    document.querySelectorAll("[data-c]").forEach(x => x.classList.toggle("actif", x === b));
+  } else if (b.id === "recadrer") { zoom = 1; cadrer(); }
+  else if (b.id === "trouve") socket.emit("trouve", {code: CODE});
+};
+
+// --- Vue : zoom et déplacement ---------------------------------------------
+function borner(v, taille, place) {
+  return taille <= place ? (place - taille) / 2 : Math.min(0, Math.max(place - taille, v));
+}
+function poser(k, ox, oy) {
+  vue = {k, ox: borner(ox, LARGEUR * k, canvas.width), oy: borner(oy, HAUTEUR * k, canvas.height)};
+  peindreTout(ctx, traits, vue);
+}
+function cadrer() {
+  if (canvas.classList.contains("cache")) return;
+  // On garde au centre le même point du tableau quand l'écran tourne.
+  const cx = (canvas.width / 2 - vue.ox) / vue.k, cy = (canvas.height / 2 - vue.oy) / vue.k;
+  dpr = ajusterCanvas(canvas);
+  base = Math.min(canvas.width / LARGEUR, canvas.height / HAUTEUR);
+  const k = base * zoom;
+  poser(k, canvas.width / 2 - (zoom === 1 ? LARGEUR / 2 : cx) * k, canvas.height / 2 - (zoom === 1 ? HAUTEUR / 2 : cy) * k);
+}
+addEventListener("resize", () => setTimeout(cadrer, 100));   // l'orientation n'a pas fini de tourner au premier resize
+
+// --- Doigts : un doigt dessine, deux doigts zooment / déplacent -------------
+const doigts = new Map();
+let trace = null, lot = [], pince = null;
+
+function ecran(e) {
+  const r = canvas.getBoundingClientRect();
+  return {x: (e.clientX - r.left) * dpr, y: (e.clientY - r.top) * dpr};
+}
+function versTableau(p) {
+  return [Math.min(LARGEUR, Math.max(0, (p.x - vue.ox) / vue.k)), Math.min(HAUTEUR, Math.max(0, (p.y - vue.oy) / vue.k))];
+}
+function envoyerLot() {
+  if (lot.length) { socket.emit("t_points", {code: CODE, pts: lot}); lot = []; }
+}
+setInterval(envoyerLot, 40);
+
+// Le trait ne part qu'au premier mouvement : un 2e doigt arrivé avant (pincement) l'annule sans laisser de point.
+function emettreDebut() {
+  if (trace.envoye) return;
+  trace.envoye = true;
+  socket.emit("t_debut", {code: CODE, c: trace.c, w: trace.w, p: trace.p[0]});
+  lot.push(...trace.p.slice(1));
+}
+function finTrace() { if (trace) emettreDebut(); envoyerLot(); trace = null; }
+
+canvas.addEventListener("pointerdown", e => {
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}   // pointeur déjà relâché : on dessine quand même
+  doigts.set(e.pointerId, ecran(e));
+  if (doigts.size === 1) {
+    const p = versTableau(doigts.get(e.pointerId));
+    const w = (couleur === GOMME ? LARGEUR_GOMME : STYLO) / zoom;
+    trace = {c: couleur, w, p: [p], id: e.pointerId, dernier: doigts.get(e.pointerId)};
+    traits.push(trace);
+    segment(ctx, trace, 0, vue);
+  } else if (doigts.size === 2) {
+    if (trace && !trace.envoye) { traits.pop(); trace = null; peindreTout(ctx, traits, vue); }
+    finTrace();
+    const [a, b] = [...doigts.values()];
+    pince = {d: Math.hypot(a.x - b.x, a.y - b.y), m: {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2}, vue: {...vue}, zoom};
+  }
+});
+
+canvas.addEventListener("pointermove", e => {
+  if (!doigts.has(e.pointerId)) return;
+  const p = ecran(e);
+  doigts.set(e.pointerId, p);
+  if (pince && doigts.size === 2) {
+    const [a, b] = [...doigts.values()];
+    const m = {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2};
+    zoom = Math.min(8, Math.max(1, pince.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pince.d));
+    const k = base * zoom;
+    const bx = (pince.m.x - pince.vue.ox) / pince.vue.k, by = (pince.m.y - pince.vue.oy) / pince.vue.k;
+    poser(k, m.x - bx * k, m.y - by * k);
+  } else if (trace && trace.id === e.pointerId) {
+    if (Math.hypot(p.x - trace.dernier.x, p.y - trace.dernier.y) < 2 * dpr) return;
+    trace.dernier = p;
+    const q = versTableau(p);
+    trace.p.push(q);
+    if (trace.envoye) lot.push(q); else emettreDebut();
+    segment(ctx, trace, trace.p.length - 1, vue);
+  }
+});
+
+function lever(e) {
+  doigts.delete(e.pointerId);
+  if (trace && trace.id === e.pointerId) finTrace();
+  if (doigts.size < 2) pince = null;
+}
+canvas.addEventListener("pointerup", lever);
+canvas.addEventListener("pointercancel", lever);
+</script>
+</body>
+</html>

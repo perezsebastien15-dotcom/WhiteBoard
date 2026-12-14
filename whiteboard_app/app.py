@@ -1,0 +1,338 @@
+"""WhiteBoard : un joueur dessine sur son téléphone, la TV montre le dessin en direct,
+la table devine à voix haute. Une salle par TV (code de 4 caractères dans le QR)."""
+import base64
+import io
+import os
+import random
+import socket
+import string
+import threading
+import time
+import uuid
+from urllib.parse import urlsplit
+
+import qrcode
+from flask import Flask, redirect, render_template, request, url_for
+from flask_socketio import SocketIO, emit, join_room
+
+PORT = 5011
+DUREE = 60                      # secondes pour faire deviner
+LARGEUR, HAUTEUR = 1600, 900    # tableau logique 16:9, celui de la TV
+COULEURS = ["#111111", "#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5", "#8e24aa", "#ec407a"]
+GOMME = "#ffffff"
+NB_CARTES = 3
+POINTS_MAX_LOT = 200
+
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "mots.txt"), encoding="utf-8") as f:
+    MOTS = list(dict.fromkeys(l.strip() for l in f if l.strip() and not l.startswith("#")))
+
+app = Flask(__name__)
+app.config["SECRET_KEY"] = "whiteboard"
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
+
+
+def meme_origine(origin, environ):
+    """Socket.IO n'accepte que les pages de ce même hôte (ou celui qu'annonce le proxy) :
+    None (défaut d'engineio) refuse en silence le passage en WebSocket sous Werkzeug."""
+    hote = urlsplit(origin or "").netloc
+    proxy = environ.get("HTTP_X_FORWARDED_HOST", "").split(",")[0].strip()
+    return bool(hote) and hote in (environ.get("HTTP_HOST"), proxy)
+
+
+socketio = SocketIO(app, async_mode="threading", cors_allowed_origins=meme_origine)
+
+# shortcut: les salles ne sont jamais purgées, à nettoyer si le process tourne des semaines
+salles = {}
+verrou = threading.Lock()
+
+
+# ---------------------------------------------------------------------------
+# État
+# ---------------------------------------------------------------------------
+def salle(code):
+    if code not in salles:
+        salles[code] = {"phase": "LOBBY", "joueurs": {}, "dessinateur": None, "cartes": [],
+                        "mot": None, "fin": 0, "manche": 0, "traits": [], "deja": set()}
+    return salles[code]
+
+
+def etat_public(s):
+    d = s["joueurs"].get(s["dessinateur"])
+    return {
+        "phase": s["phase"],
+        "joueurs": [{"id": j["id"], "pseudo": j["pseudo"], "connecte": j["connecte"]}
+                    for j in s["joueurs"].values()],
+        "dessinateur": d and {"id": d["id"], "pseudo": d["pseudo"]},
+        "reste": max(0, s["fin"] - time.time()) if s["phase"] == "DESSIN" else 0,
+        "mot": s["mot"] if s["phase"] == "REVELATION" else None,
+    }
+
+
+def diffuser(code, s):
+    socketio.emit("etat", etat_public(s), to=code)
+
+
+def envoyer_prive(s):
+    """Les cartes et le mot ne partent qu'au sid du dessinateur."""
+    d = s["joueurs"].get(s["dessinateur"])
+    if not d or not d["sid"]:
+        return
+    if s["phase"] == "CHOIX":
+        socketio.emit("prive", {"cartes": s["cartes"]}, to=d["sid"])
+    elif s["phase"] == "DESSIN":
+        socketio.emit("prive", {"mot": s["mot"]}, to=d["sid"])
+
+
+def tirer_cartes(s):
+    libres = [m for m in MOTS if m not in s["deja"]]
+    if len(libres) < NB_CARTES:
+        s["deja"].clear()
+        libres = MOTS
+    return random.sample(libres, NB_CARTES)
+
+
+def prochain_dessinateur(s):
+    ids = [i for i, j in s["joueurs"].items() if j["connecte"]]
+    if not ids:
+        return None
+    tous = list(s["joueurs"])
+    depart = tous.index(s["dessinateur"]) + 1 if s["dessinateur"] in tous else 0
+    for k in range(len(tous)):
+        i = tous[(depart + k) % len(tous)]
+        if s["joueurs"][i]["connecte"]:
+            return i
+
+
+def nouvelle_manche(code, s):
+    s["dessinateur"] = prochain_dessinateur(s)
+    s["phase"] = "CHOIX"
+    s["cartes"] = tirer_cartes(s)
+    s["mot"] = None
+    s["traits"] = []
+    s["manche"] += 1    # invalide le chrono de la manche précédente
+    socketio.emit("dessin", {"traits": []}, to=code)
+    diffuser(code, s)
+    envoyer_prive(s)
+
+
+def reveler(code, s):
+    s["phase"] = "REVELATION"
+    diffuser(code, s)
+
+
+def chrono(code, manche):
+    s = salles[code]
+    while True:
+        time.sleep(0.25)
+        with verrou:
+            if s["manche"] != manche or s["phase"] != "DESSIN":
+                return
+            if time.time() >= s["fin"]:
+                reveler(code, s)
+                return
+
+
+def joueur_du_sid(s):
+    return next((j for j in s["joueurs"].values() if j["sid"] == request.sid), None)
+
+
+def dessinateur_actif(s):
+    j = joueur_du_sid(s)
+    return j if j and j["id"] == s["dessinateur"] and s["phase"] == "DESSIN" else None
+
+
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
+def nouveau_code():
+    return "".join(random.choices(string.ascii_uppercase, k=4))
+
+
+def qr_base64(url):
+    buf = io.BytesIO()
+    qrcode.make(url).save(buf, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def ip_locale():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("8.8.8.8", 80))
+        return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+@app.route("/")
+def accueil():
+    return redirect(url_for("tv", code=nouveau_code()))
+
+
+@app.route("/tv/<code>")
+def tv(code):
+    if os.environ.get("PLATEFORME") == "vps":
+        url = f"https://{request.host}/play/{code}"   # derrière Traefik, pas l'IP du conteneur
+    else:
+        url = f"http://{ip_locale()}:{PORT}/play/{code}"
+    return render_template("tv.html", code=code, qr=qr_base64(url), url=url,
+                           couleurs=COULEURS, duree=DUREE)
+
+
+@app.route("/play/<code>")
+def play(code):
+    return render_template("player.html", code=code, couleurs=COULEURS, gomme=GOMME)
+
+
+# ---------------------------------------------------------------------------
+# Socket.IO
+# ---------------------------------------------------------------------------
+@socketio.on("tv_join")
+def on_tv_join(data):
+    """La TV ne fait que rejoindre la salle : jamais de fiche joueur."""
+    code = str(data.get("code", ""))[:8]
+    join_room(code)
+    with verrou:
+        s = salle(code)
+        emit("etat", etat_public(s))
+        emit("dessin", {"traits": s["traits"]})
+
+
+@socketio.on("join")
+def on_join(data):
+    code = str(data.get("code", ""))[:8]
+    pseudo = (str(data.get("pseudo") or "")).strip()[:16] or "Joueur"
+    jid = data.get("player_id")
+    join_room(code)
+    with verrou:
+        s = salle(code)
+        j = s["joueurs"].get(jid)
+        if j:   # reconnexion : on rattache l'état existant au nouveau sid
+            j["sid"], j["connecte"] = request.sid, True
+        else:
+            jid = str(uuid.uuid4())
+            j = s["joueurs"][jid] = {"id": jid, "pseudo": pseudo, "sid": request.sid, "connecte": True}
+        emit("bienvenue", {"player_id": jid, "pseudo": j["pseudo"]})
+        emit("dessin", {"traits": s["traits"]})
+        diffuser(code, s)
+        if jid == s["dessinateur"]:
+            envoyer_prive(s)
+
+
+@socketio.on("disconnect")
+def on_disconnect():
+    with verrou:
+        for code, s in salles.items():
+            for jid, j in list(s["joueurs"].items()):
+                if j["sid"] == request.sid:
+                    if s["phase"] == "LOBBY":
+                        del s["joueurs"][jid]
+                    else:   # en partie on garde la place, jamais d'éjection sur une coupure
+                        j["sid"], j["connecte"] = None, False
+                    diffuser(code, s)
+                    return
+
+
+@socketio.on("start")
+def on_start(data):
+    code = str(data.get("code", ""))[:8]
+    with verrou:
+        s = salle(code)
+        if s["phase"] != "LOBBY":
+            return
+        if sum(j["connecte"] for j in s["joueurs"].values()) < 2:
+            emit("refus", {"raison": "Il faut au moins 2 joueurs."})
+            return
+        nouvelle_manche(code, s)
+
+
+@socketio.on("suivant")
+def on_suivant(data):
+    """TV : manche suivante. Accepté aussi pendant le choix, si le dessinateur a décroché."""
+    code = str(data.get("code", ""))[:8]
+    with verrou:
+        s = salle(code)
+        if s["phase"] in ("CHOIX", "REVELATION"):
+            nouvelle_manche(code, s)
+
+
+@socketio.on("lobby")
+def on_lobby(data):
+    code = str(data.get("code", ""))[:8]
+    with verrou:
+        s = salle(code)
+        s["phase"], s["dessinateur"], s["traits"] = "LOBBY", None, []
+        s["manche"] += 1
+        for jid in [i for i, j in s["joueurs"].items() if not j["connecte"]]:
+            del s["joueurs"][jid]
+        socketio.emit("dessin", {"traits": []}, to=code)
+        diffuser(code, s)
+
+
+@socketio.on("choisir")
+def on_choisir(data):
+    code = str(data.get("code", ""))[:8]
+    with verrou:
+        s = salle(code)
+        j = joueur_du_sid(s)
+        idx = data.get("index")
+        if not j or j["id"] != s["dessinateur"] or s["phase"] != "CHOIX" or idx not in range(NB_CARTES):
+            return
+        s["mot"] = s["cartes"][idx]
+        s["deja"].add(s["mot"])
+        s["phase"] = "DESSIN"
+        s["fin"] = time.time() + DUREE
+        manche = s["manche"]
+        diffuser(code, s)
+        envoyer_prive(s)
+    socketio.start_background_task(chrono, code, manche)
+
+
+@socketio.on("trouve")
+def on_trouve(data):
+    code = str(data.get("code", ""))[:8]
+    with verrou:
+        s = salle(code)
+        if dessinateur_actif(s):
+            reveler(code, s)
+
+
+def point(p):
+    x, y = float(p[0]), float(p[1])
+    return [round(min(max(x, 0), LARGEUR), 1), round(min(max(y, 0), HAUTEUR), 1)]
+
+
+@socketio.on("t_debut")
+def on_trait_debut(data):
+    code = str(data.get("code", ""))[:8]
+    with verrou:
+        s = salle(code)
+        if not dessinateur_actif(s):
+            return
+        try:
+            c = data["c"] if data["c"] in COULEURS or data["c"] == GOMME else COULEURS[0]
+            trait = {"c": c, "w": round(min(max(float(data["w"]), 0.5), 150), 2), "p": [point(data["p"])]}
+        except (KeyError, TypeError, ValueError, IndexError):
+            return
+        s["traits"].append(trait)
+    emit("t_debut", trait, to=code, include_self=False)
+
+
+@socketio.on("t_points")
+def on_trait_points(data):
+    code = str(data.get("code", ""))[:8]
+    with verrou:
+        s = salle(code)
+        if not dessinateur_actif(s) or not s["traits"]:
+            return
+        try:
+            pts = [point(p) for p in data["pts"][:POINTS_MAX_LOT]]
+        except (KeyError, TypeError, ValueError, IndexError):
+            return
+        s["traits"][-1]["p"].extend(pts)
+    emit("t_points", {"pts": pts}, to=code, include_self=False)
+
+
+if __name__ == "__main__":
+    socketio.run(app, host="0.0.0.0", port=PORT, allow_unsafe_werkzeug=True)

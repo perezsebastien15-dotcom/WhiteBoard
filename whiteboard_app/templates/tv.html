@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>WhiteBoard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #1d2733; color: #f3f5f8; font-family: system-ui, sans-serif; height: 100vh;
+         overflow: hidden; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 2vw; padding: 1.2vh 2vw; font-size: 3.2vh; }
+  header h1 { font-size: 3.6vh; letter-spacing: .05em; }
+  header h1 span { color: #fdd835; }
+  #qui { flex: 1; text-align: center; }
+  #chrono { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 6vh; min-width: 10vh; text-align: right; }
+  #chrono.urgent { color: #ff5252; }
+  #zone { flex: 1; position: relative; margin: 0 2vw 2vh; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 1vh; }
+  .voile { position: fixed; inset: 0; background: rgba(20, 28, 38, .94); display: flex; flex-direction: column;
+           align-items: center; justify-content: center; gap: 3vh; text-align: center; }
+  .cache { display: none !important; }
+  .titre { font-size: 9vh; font-weight: 900; }
+  .titre span { color: #fdd835; }
+  #lobby .grille { display: flex; gap: 6vw; align-items: center; }
+  #lobby img { width: 34vh; background: #fff; padding: 1.5vh; border-radius: 1.5vh; image-rendering: pixelated; }
+  #lobby .url { font-size: 2.2vh; opacity: .7; margin-top: 1vh; }
+  #joueurs { list-style: none; padding: 0; font-size: 3.4vh; display: grid; grid-template-columns: repeat(2, auto);
+             gap: 1vh 3vw; min-width: 40vw; text-align: left; }
+  #joueurs li.off { opacity: .4; }
+  button { font: inherit; font-size: 3.2vh; font-weight: 700; padding: 1.6vh 4vh; border: 0; border-radius: 1.2vh;
+           background: #fdd835; color: #1d2733; cursor: pointer; }
+  button:disabled { opacity: .4; }
+  button.second { background: #3a4757; color: #f3f5f8; }
+  #message { font-size: 2.6vh; color: #ff8a80; min-height: 3vh; }
+  #bandeau { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(20, 28, 38, .92);
+             padding: 4vh 6vw; border-radius: 2vh; text-align: center; display: flex; flex-direction: column; gap: 2.5vh; }
+  #bandeau .grand { font-size: 8vh; font-weight: 900; color: #fdd835; }
+  #bandeau .petit { font-size: 3.4vh; }
+  #bandeau .actions { display: flex; gap: 2vw; justify-content: center; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>White<span>Board</span></h1>
+    <div id="qui"></div>
+    <div id="chrono"></div>
+  </header>
+  <div id="zone"><canvas id="tableau"></canvas></div>
+
+  <div id="bandeau" class="cache">
+    <div class="petit" id="b-haut"></div>
+    <div class="grand" id="b-mot"></div>
+    <div class="actions">
+      <button id="suivant">Joueur suivant</button>
+      <button id="fin" class="second">Fin de partie</button>
+    </div>
+  </div>
+
+  <div id="lobby" class="voile">
+    <div class="titre">White<span>Board</span></div>
+    <div class="grille">
+      <div><img src="{{ qr }}" alt="QR code de la salle"><div class="url">{{ url }}</div></div>
+      <div>
+        <ul id="joueurs"></ul>
+      </div>
+    </div>
+    <button id="lancer" disabled>Lancer la partie</button>
+    <div id="message"></div>
+  </div>
+
+<script src="{{ url_for('static', filename='js/socket.io.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/tableau.js') }}"></script>
+<script>
+const CODE = "{{ code }}";
+const socket = io();
+const canvas = document.getElementById("tableau"), ctx = canvas.getContext("2d");
+const $ = id => document.getElementById(id);
+let traits = [], vue = {k: 1, ox: 0, oy: 0}, etat = null, finLocale = 0;
+
+function cadrer() {
+  ajusterCanvas(canvas);
+  const k = Math.min(canvas.width / LARGEUR, canvas.height / HAUTEUR);
+  vue = {k, ox: (canvas.width - LARGEUR * k) / 2, oy: (canvas.height - HAUTEUR * k) / 2};
+  peindreTout(ctx, traits, vue);
+}
+addEventListener("resize", cadrer);
+cadrer();
+
+socket.on("connect", () => socket.emit("tv_join", {code: CODE}));
+socket.on("dessin", d => { traits = d.traits; peindreTout(ctx, traits, vue); });
+socket.on("t_debut", t => { traits.push(t); segment(ctx, t, 0, vue); });
+socket.on("t_points", d => {
+  const t = traits[traits.length - 1];
+  if (!t) return;
+  for (const p of d.pts) { t.p.push(p); segment(ctx, t, t.p.length - 1, vue); }
+});
+socket.on("refus", d => { $("message").textContent = d.raison; });
+
+socket.on("etat", e => {
+  etat = e;
+  finLocale = Date.now() + e.reste * 1000;
+  const connectes = e.joueurs.filter(j => j.connecte).length;
+  $("joueurs").innerHTML = e.joueurs.map(j => `<li class="${j.connecte ? "" : "off"}">${esc(j.pseudo)}</li>`).join("")
+    || "<li>Scannez le QR code pour rejoindre</li>";
+  $("lancer").disabled = connectes < 2;
+  $("lobby").classList.toggle("cache", e.phase !== "LOBBY");
+  if (e.phase !== "LOBBY") $("message").textContent = "";
+
+  const d = e.dessinateur ? esc(e.dessinateur.pseudo) : "";
+  $("qui").innerHTML = e.phase === "DESSIN" ? `<b>${d}</b> dessine — devinez !` : "";
+
+  const bandeau = e.phase === "CHOIX" || e.phase === "REVELATION";
+  $("bandeau").classList.toggle("cache", !bandeau);
+  if (e.phase === "CHOIX") {
+    const absent = e.dessinateur && !e.joueurs.find(j => j.id === e.dessinateur.id)?.connecte;
+    $("b-haut").innerHTML = `<b>${d}</b> choisit un mot…`;
+    $("b-mot").textContent = "";
+    $("suivant").textContent = "Passer son tour";
+    $("suivant").classList.toggle("cache", !absent);
+  } else if (e.phase === "REVELATION") {
+    $("b-haut").textContent = "C'était :";
+    $("b-mot").textContent = e.mot;
+    $("suivant").textContent = "Joueur suivant";
+    $("suivant").classList.remove("cache");
+  }
+  $("fin").classList.toggle("cache", e.phase !== "REVELATION");
+  tic();
+});
+
+function tic() {
+  const s = etat && etat.phase === "DESSIN" ? Math.ceil(Math.max(0, finLocale - Date.now()) / 1000) : null;
+  $("chrono").textContent = s === null ? "" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  $("chrono").classList.toggle("urgent", s !== null && s <= 10);
+}
+setInterval(tic, 250);
+
+$("lancer").onclick = () => socket.emit("start", {code: CODE});
+$("suivant").onclick = () => socket.emit("suivant", {code: CODE});
+$("fin").onclick = () => socket.emit("lobby", {code: CODE});
+</script>
+</body>
+</html>

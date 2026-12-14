@@ -1,0 +1,163 @@
+# Un mot ou une expression par ligne. Les lignes commençant par # sont ignorées.
+Avion
+Baleine
+Banane
+Bateau pirate
+Bonhomme de neige
+Brosse à dents
+Cactus
+Canapé
+Château fort
+Chaussette
+Chien
+Chat
+Ciseaux
+Citrouille
+Clown
+Coccinelle
+Crocodile
+Dragon
+Escargot
+Fantôme
+Feu d'artifice
+Fusée
+Girafe
+Guitare
+Hamburger
+Hélicoptère
+Hérisson
+Igloo
+Kangourou
+Lampadaire
+Licorne
+Lunettes
+Machine à laver
+Montgolfière
+Moustache
+Napoléon
+Ours polaire
+Papillon
+Parapluie
+Perroquet
+Phare
+Pieuvre
+Pingouin
+Pizza
+Pyramide
+Robot
+Sapin de Noël
+Serpent
+Sirène
+Sous-marin
+Squelette
+Téléphone
+Tente
+Tortue
+Tour Eiffel
+Train
+Trampoline
+Vampire
+Vélo
+Volcan
+Zèbre
+Arc-en-ciel
+Astronaute
+Barbecue
+Bougie
+Cerf-volant
+Champignon
+Chevalier
+Cochon
+Couronne
+Dinosaure
+Éléphant
+Escalier
+Extraterrestre
+Fourchette
+Grenouille
+Hibou
+Île déserte
+Kayak
+Loup-garou
+Marteau
+Mouton
+Nuage
+Ordinateur
+Pêcheur
+Piano
+Pompier
+Raquette de tennis
+Requin
+Sorcière
+Soleil couchant
+Toboggan
+Trésor
+Vache
+Ventilateur
+Yoga
+Ascenseur
+Embouteillage
+Plongeur
+Bonbon
+Cheval à bascule
+Chef cuisinier
+Pique-nique
+Bain moussant
+Boule à facettes
+Château de sable
+Course en sac
+Dentiste
+Coupe du monde
+Marionnette
+Mariage
+Momie
+Ninja
+Partie de pêche
+Radio-réveil
+Roi
+Spaghettis
+Super-héros
+Tapis volant
+Tempête
+Tir à l'arc
+Tracteur
+Avoir la tête dans les nuages
+Poser un lapin
+Tomber dans les pommes
+Coûter les yeux de la tête
+Avoir un poil dans la main
+Mettre les pieds dans le plat
+Avoir le cœur sur la main
+Donner sa langue au chat
+Être dans la lune
+Pleuvoir des cordes
+Casser les pieds
+Avoir un chat dans la gorge
+Prendre ses jambes à son cou
+Raconter des salades
+Tourner autour du pot
+Avoir des fourmis dans les jambes
+Mettre la main à la pâte
+Être haut comme trois pommes
+Se creuser la tête
+Avoir la grosse tête
+Faire la grasse matinée
+Marcher sur des œufs
+Avoir la main verte
+Monter sur ses grands chevaux
+Rire comme une baleine
+Être une poule mouillée
+Avoir une faim de loup
+Dormir comme un loir
+Couper les cheveux en quatre
+Mettre son grain de sel
+Ne pas être sorti de l'auberge
+Avoir le bras long
+Jeter l'éponge
+Avoir les yeux plus gros que le ventre
+Tomber des nues
+Faire d'une pierre deux coups
+Se lever du pied gauche
+Avoir une mémoire de poisson rouge
+Mettre la charrue avant les bœufs
+Chercher une aiguille dans une botte de foin
