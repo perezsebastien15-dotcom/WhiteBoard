@@ -52,7 +52,10 @@ socketio = SocketIO(app, async_mode="threading", cors_allowed_origins=meme_origi
 
 # shortcut: les salles ne sont jamais purgées, à nettoyer si le process tourne des semaines
 salles = {}
-verrou = threading.Lock()
+# Ré-entrant : un emit fait sous le verrou peut déclencher on_disconnect dans le MÊME fil (engineio ferme
+# sur-le-champ un client qui ne répond plus aux pings, téléphone en veille). Un Lock simple s'y bloquait
+# pour toujours : plus personne ne pouvait rejoindre, TV comprise.
+verrou = threading.RLock()
 
 
 # ---------------------------------------------------------------------------

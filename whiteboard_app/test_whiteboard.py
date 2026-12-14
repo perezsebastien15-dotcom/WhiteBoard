@@ -122,4 +122,16 @@ assert recu(tv, "etat")[-1]["reste"] is None
 tv.emit("lobby", {"code": "ABCD"})
 tv.emit("start", {"code": "ABCD", "mode": "cartes", "duree": 9999})
 assert s["duree"] == wb.DUREE
-print("OK libre + compte + durée")
+
+# Un client parti (ping expiré) est déconnecté PENDANT un emit fait sous le verrou : pas d'interblocage.
+emit_vrai = wb.socketio.emit
+def emit_qui_deconnecte(*args, **kw):
+    wb.socketio.emit = emit_vrai
+    # ce que fait on_disconnect, appelé par engineio dans ce même fil
+    assert wb.verrou.acquire(timeout=1), "verrou non ré-entrant : interblocage"
+    wb.verrou.release()
+    return emit_vrai(*args, **kw)
+wb.socketio.emit = emit_qui_deconnecte
+tv.emit("lobby", {"code": "ABCD"})
+assert not wb.verrou._is_owned()
+print("OK libre + compte + durée + verrou")
