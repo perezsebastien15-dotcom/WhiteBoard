@@ -102,4 +102,24 @@ assert recu(h2, "bienvenue")[0]["player_id"] == b1["player_id"]
 h3 = sio()
 h3.emit("join", {"code": "ABCD", "pseudo": "Pirate", "player_id": b1["player_id"]})
 assert recu(h3, "bienvenue")[0]["player_id"] != b1["player_id"], "une place de compte ne se reprend que par le compte"
-print("OK libre + compte")
+
+# Durée choisie au lobby : 30 s en cartes, chrono possible en libre, valeur hors liste refusée.
+tv.emit("lobby", {"code": "ABCD"})
+tv.emit("start", {"code": "ABCD", "mode": "cartes", "duree": 30})
+assert s["duree"] == 30
+for x in (a, c, h1, h2, h3):
+    x.emit("choisir", {"code": "ABCD", "index": 0})
+assert s["phase"] == "DESSIN" and 29 < s["fin"] - wb.time.time() <= 30
+tv.emit("lobby", {"code": "ABCD"})
+tv.emit("start", {"code": "ABCD", "mode": "libre", "duree": 45})
+assert s["phase"] == "DESSIN" and 44 < s["fin"] - wb.time.time() <= 45
+s["fin"] = 0
+wb.chrono("ABCD", s["manche"])
+assert s["phase"] == "REVELATION" and recu(tv, "etat")[-1]["mot"] is None
+tv.emit("lobby", {"code": "ABCD"})
+tv.emit("start", {"code": "ABCD", "mode": "libre", "duree": 0})
+assert recu(tv, "etat")[-1]["reste"] is None
+tv.emit("lobby", {"code": "ABCD"})
+tv.emit("start", {"code": "ABCD", "mode": "cartes", "duree": 9999})
+assert s["duree"] == wb.DUREE
+print("OK libre + compte + durée")

@@ -4,72 +4,101 @@
 <meta charset="utf-8">
 <title>WhiteBoard</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&display=swap">
 <style>
+  /* DA « Pop crayons » : jaune franc, gros contours noirs, ombres décalées. Tailles en vh : lisible du canapé. */
+  :root { --jaune: #ffd23f; --noir: #111; --rose: #ff5da2; --bleu: #7cc6ff; --vert: #8be08a; --orange: #ffa24d; --mauve: #c59bff; }
   * { box-sizing: border-box; margin: 0; }
-  body { background: #1d2733; color: #f3f5f8; font-family: system-ui, sans-serif; height: 100vh;
-         overflow: hidden; display: flex; flex-direction: column; }
-  header { display: flex; align-items: center; gap: 2vw; padding: 1.2vh 2vw; font-size: 3.2vh; }
-  header h1 { font-size: 3.6vh; letter-spacing: .05em; }
-  header h1 span { color: #fdd835; }
-  #qui { flex: 1; text-align: center; }
-  #chrono { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 6vh; min-width: 10vh; text-align: right; }
-  #chrono.urgent { color: #ff5252; }
-  #zone { flex: 1; position: relative; margin: 0 2vw 2vh; }
-  canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 1vh; }
-  .voile { position: fixed; inset: 0; background: rgba(20, 28, 38, .94); display: flex; flex-direction: column;
-           align-items: center; justify-content: center; gap: 3vh; text-align: center; }
+  body { background: var(--jaune); color: var(--noir); font-family: "Bricolage Grotesque", system-ui, sans-serif; height: 100vh;
+         overflow: hidden; display: flex; flex-direction: column; padding: 2.4vh 2.6vw 3vh; gap: 2.4vh; }
   .cache { display: none !important; }
-  .titre { font-size: 9vh; font-weight: 900; }
-  .titre span { color: #fdd835; }
-  #lobby .grille { display: flex; gap: 6vw; align-items: center; }
-  #lobby img { width: 34vh; background: #fff; padding: 1.5vh; border-radius: 1.5vh; image-rendering: pixelated; }
-  #lobby .url { font-size: 2.2vh; opacity: .7; margin-top: 1vh; }
-  #joueurs { list-style: none; padding: 0; font-size: 3.4vh; display: grid; grid-template-columns: repeat(2, auto);
-             gap: 1vh 3vw; min-width: 40vw; text-align: left; }
-  #joueurs li.off { opacity: .4; }
-  button { font: inherit; font-size: 3.2vh; font-weight: 700; padding: 1.6vh 4vh; border: 0; border-radius: 1.2vh;
-           background: #fdd835; color: #1d2733; cursor: pointer; }
-  button:disabled { opacity: .4; }
-  button.second { background: #3a4757; color: #f3f5f8; }
-  .boutons { display: flex; gap: 2vw; }
-  header button { font-size: 2vh; padding: .8vh 2vh; }
-  #message { font-size: 2.6vh; color: #ff8a80; min-height: 3vh; }
-  #bandeau { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(20, 28, 38, .92);
-             padding: 4vh 6vw; border-radius: 2vh; text-align: center; display: flex; flex-direction: column; gap: 2.5vh; }
-  #bandeau .grand { font-size: 8vh; font-weight: 900; color: #fdd835; }
-  #bandeau .petit { font-size: 3.4vh; }
-  #bandeau .actions { display: flex; gap: 2vw; justify-content: center; }
+  .bloc { background: #fff; border: .55vh solid var(--noir); border-radius: 2vh; box-shadow: .8vh .8vh 0 var(--noir); }
+  .logo { background: var(--noir); color: var(--jaune); font-weight: 800; letter-spacing: -.02em; border-radius: 1.6vh;
+          padding: .4vh 1.6vh .8vh; transform: rotate(-2deg); display: inline-block; }
+  .logo span { color: var(--rose); }
+
+  header { display: flex; align-items: center; gap: 2vw; }
+  header .logo { font-size: 5.2vh; }
+  #centre { flex: 1; display: flex; justify-content: center; }
+  #qui { background: var(--rose); border-radius: 99vh; padding: .8vh 3.4vh; font-weight: 800; font-size: 4vh; }
+  #qui:empty { display: none; }
+  #chrono { font-weight: 800; font-size: 7vh; line-height: 1.1; padding: 0 2.2vh; font-variant-numeric: tabular-nums; }
+  #chrono:empty { display: none; }
+  #chrono.urgent { background: var(--rose); }
+
+  #scene { flex: 1; display: flex; gap: 2.4vw; min-height: 0; }
+  #zone { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; }
+  #tableau { display: block; background: #fff; border: .7vh solid var(--noir); border-radius: 2.4vh; box-shadow: 1.3vh 1.3vh 0 var(--noir); }
+  #rail { width: 26vh; display: flex; flex-direction: column; gap: 1.6vh; overflow: hidden; }
+  #rail h2 { font-size: 2.6vh; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+  .puce { border: .5vh solid var(--noir); border-radius: 1.8vh; box-shadow: .5vh .5vh 0 var(--noir); padding: .8vh 1.6vh;
+          font-weight: 800; font-size: 3vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .puce.dessine { background: var(--noir); color: #fff; box-shadow: none; }
+  .puce.off { opacity: .45; }
+
+  button { font: inherit; font-weight: 800; color: var(--noir); cursor: pointer; background: #fff; border: .5vh solid var(--noir);
+           border-radius: 1.8vh; box-shadow: .6vh .6vh 0 var(--noir); padding: 1.4vh 3.4vh; font-size: 3.4vh; }
+  button:active { transform: translate(.4vh, .4vh); box-shadow: .2vh .2vh 0 var(--noir); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.rose { background: var(--rose); } button.vert { background: var(--vert); }
+  header button { font-size: 2.2vh; padding: .8vh 2vh; border-radius: 1.4vh; }
+
+  .voile { position: fixed; inset: 0; background: var(--jaune); display: flex; flex-direction: column; align-items: center;
+           justify-content: center; gap: 3.4vh; padding: 3vh 4vw; }
+  #lobby .logo { font-size: 11vh; padding: .6vh 3vh 1.4vh; }
+  #lobby .grille { display: flex; gap: 5vw; align-items: center; }
+  #lobby .qr { padding: 1.6vh; text-align: center; }
+  #lobby .qr img { display: block; width: 30vh; image-rendering: pixelated; }
+  #lobby .url { font-size: 1.8vh; margin-top: .8vh; opacity: .7; }
+  #joueurs { display: grid; grid-template-columns: repeat(3, minmax(0, 22vh)); gap: 1.6vh; min-width: 70vh; }
+  #joueurs .vide { grid-column: 1 / -1; font-size: 3.2vh; font-weight: 600; }
+  .reglage { display: flex; align-items: center; gap: 1.2vh; flex-wrap: wrap; justify-content: center; }
+  .reglage b { font-size: 2.8vh; margin-right: 1vh; }
+  .reglage button { font-size: 2.4vh; padding: .8vh 2vh; box-shadow: .4vh .4vh 0 var(--noir); }
+  .reglage button[aria-pressed="true"] { background: var(--noir); color: var(--jaune); box-shadow: none; }
+  .boutons { display: flex; gap: 2.4vw; }
+  #message { font-size: 2.8vh; font-weight: 800; min-height: 3.4vh; }
+
+  #bandeau { position: fixed; left: 50%; top: 52%; transform: translate(-50%, -50%) rotate(-1deg); padding: 4vh 6vh;
+             text-align: center; display: flex; flex-direction: column; align-items: center; gap: 2.6vh; max-width: 80vw; }
+  #bandeau .petit { font-size: 3.6vh; font-weight: 600; }
+  #bandeau .grand { font-size: 9vh; font-weight: 800; line-height: 1; background: var(--rose); border: .5vh solid var(--noir);
+                    border-radius: 2vh; padding: 1vh 3vh 1.6vh; }
+  #bandeau .grand:empty { display: none; }
 </style>
 </head>
 <body>
   <header>
-    <h1>White<span>Board</span></h1>
-    <div id="qui"></div>
-    <button id="passer" class="second cache">Passer son tour</button>
-    <button id="fin" class="second cache">Fin de partie</button>
-    <div id="chrono"></div>
+    <div class="logo">WHITE<span>BOARD</span></div>
+    <div id="centre"><div id="qui" class="bloc"></div></div>
+    <button id="passer" class="cache">Passer son tour</button>
+    <button id="fin" class="cache">Fin de partie</button>
+    <div id="chrono" class="bloc"></div>
   </header>
-  <div id="zone"><canvas id="tableau"></canvas></div>
+  <div id="scene">
+    <div id="zone"><canvas id="tableau"></canvas></div>
+    <div id="rail"><h2>Joueurs</h2><div id="puces" style="display: contents"></div></div>
+  </div>
 
-  <div id="bandeau" class="cache">
+  <div id="bandeau" class="bloc cache">
     <div class="petit" id="b-haut"></div>
     <div class="grand" id="b-mot"></div>
-    <div class="actions">
-      <button id="suivant">Joueur suivant</button>
-    </div>
+    <button id="suivant" class="vert">Joueur suivant</button>
   </div>
 
   <div id="lobby" class="voile">
-    <div class="titre">White<span>Board</span></div>
+    <div class="logo">WHITE<span>BOARD</span></div>
     <div class="grille">
-      <div><img src="{{ qr }}" alt="QR code de la salle"><div class="url">{{ url }}</div></div>
-      <div>
-        <ul id="joueurs"></ul>
-      </div>
+      <div class="qr bloc"><img src="{{ qr }}" alt="QR code de la salle"><div class="url">{{ url }}</div></div>
+      <div id="joueurs"></div>
+    </div>
+    <div class="reglage" id="durees" role="group" aria-label="Durée du compte à rebours">
+      <b>Chrono</b>
+      {% for d in durees %}<button data-duree="{{ d }}" aria-pressed="{{ 'true' if d == duree else 'false' }}">{% if not d %}Sans{% elif d < 60 %}{{ d }} s{% elif d % 60 %}{{ d // 60 }} min {{ d % 60 }}{% else %}{{ d // 60 }} min{% endif %}</button>{% endfor %}
     </div>
     <div class="boutons">
-      <button class="lancer" data-mode="cartes" disabled>Partie avec cartes</button>
-      <button class="lancer second" data-mode="libre" disabled>Dessin libre</button>
+      <button class="lancer rose" data-mode="cartes" disabled>Partie avec cartes</button>
+      <button class="lancer" data-mode="libre" disabled>Dessin libre</button>
     </div>
     <div id="message"></div>
   </div>
@@ -78,19 +107,24 @@
 <script src="{{ url_for('static', filename='js/tableau.js') }}"></script>
 <script>
 const CODE = "{{ code }}";
+const TEINTES = ["var(--bleu)", "var(--vert)", "var(--orange)", "var(--rose)", "var(--mauve)", "#fff"];
 const socket = io();
 const canvas = document.getElementById("tableau"), ctx = canvas.getContext("2d");
 const $ = id => document.getElementById(id);
-let traits = [], vue = {k: 1, ox: 0, oy: 0}, etat = null, finLocale = 0;
+let traits = [], vue = {k: 1, ox: 0, oy: 0}, etat = null, finLocale = null;
+let duree = +(localStorage.getItem("whiteboard_duree") ?? {{ duree }});
 
+// La feuille garde le format 16:9 du tableau et prend toute la place disponible.
 function cadrer() {
-  ajusterCanvas(canvas);
-  const k = Math.min(canvas.width / LARGEUR, canvas.height / HAUTEUR);
-  vue = {k, ox: (canvas.width - LARGEUR * k) / 2, oy: (canvas.height - HAUTEUR * k) / 2};
+  const z = $("zone").getBoundingClientRect(), bord = 2 * parseFloat(getComputedStyle(canvas).borderWidth);
+  const k = Math.min((z.width - bord) / LARGEUR, (z.height - bord - innerHeight * .013) / HAUTEUR);
+  canvas.style.width = LARGEUR * k + "px";
+  canvas.style.height = HAUTEUR * k + "px";
+  const d = ajusterCanvas(canvas);
+  vue = {k: canvas.width / LARGEUR, ox: 0, oy: 0};
   peindreTout(ctx, traits, vue);
 }
 addEventListener("resize", cadrer);
-cadrer();
 
 socket.on("connect", () => socket.emit("tv_join", {code: CODE}));
 socket.on("dessin", d => { traits = d.traits; peindreTout(ctx, traits, vue); });
@@ -102,31 +136,44 @@ socket.on("t_points", d => {
 });
 socket.on("refus", d => { $("message").textContent = d.raison; });
 
+function puce(j, i, e) {
+  const dessine = e.dessinateur && e.dessinateur.id === j.id;
+  const style = dessine ? "" : `style="background:${TEINTES[i % TEINTES.length]}"`;
+  return `<div class="puce${dessine ? " dessine" : ""}${j.connecte ? "" : " off"}" ${style}>${esc(j.pseudo)}${dessine ? " · dessine" : ""}</div>`;
+}
+
 socket.on("etat", e => {
+  const lobbyAvant = !etat || etat.phase === "LOBBY";
   etat = e;
   finLocale = e.reste === null ? null : Date.now() + e.reste * 1000;
   const connectes = e.joueurs.filter(j => j.connecte).length;
-  $("joueurs").innerHTML = e.joueurs.map(j => `<li class="${j.connecte ? "" : "off"}">${esc(j.pseudo)}</li>`).join("")
-    || "<li>Scannez le QR code pour rejoindre</li>";
+  $("joueurs").innerHTML = e.joueurs.map((j, i) => puce(j, i, e)).join("")
+    || `<div class="vide">Scannez le QR code pour rejoindre</div>`;
+  $("puces").innerHTML = e.joueurs.map((j, i) => puce(j, i, e)).join("");
   document.querySelectorAll(".lancer").forEach(b => { b.disabled = connectes < 2; });
   $("lobby").classList.toggle("cache", e.phase !== "LOBBY");
   if (e.phase !== "LOBBY") $("message").textContent = "";
+  if (lobbyAvant && e.phase !== "LOBBY") cadrer();   // la scène était cachée : rien à mesurer avant
 
   const d = e.dessinateur ? esc(e.dessinateur.pseudo) : "";
-  $("qui").innerHTML = e.phase !== "DESSIN" ? "" : e.mode === "libre" ? `<b>${d}</b> dessine` : `<b>${d}</b> dessine — devinez !`;
+  $("qui").innerHTML = e.phase !== "DESSIN" ? "" : e.mode === "libre" ? `${d} dessine` : `${d} dessine · devinez !`;
   const absent = e.dessinateur && !e.joueurs.find(j => j.id === e.dessinateur.id)?.connecte;
   $("passer").classList.toggle("cache", !(absent && (e.phase === "CHOIX" || e.phase === "DESSIN")));
   $("fin").classList.toggle("cache", e.phase === "LOBBY");
 
-  const bandeau = e.phase === "CHOIX" || e.phase === "REVELATION";
-  $("bandeau").classList.toggle("cache", !bandeau);
+  $("bandeau").classList.toggle("cache", e.phase !== "CHOIX" && e.phase !== "REVELATION");
   if (e.phase === "CHOIX") {
     $("b-haut").innerHTML = `<b>${d}</b> choisit un mot…`;
     $("b-mot").textContent = "";
     $("suivant").classList.add("cache");
   } else if (e.phase === "REVELATION") {
-    $("b-haut").innerHTML = e.trouveur ? `<b>${esc(e.trouveur.pseudo)}</b> a trouvé ! C'était :` : "Personne n'a trouvé… C'était :";
-    $("b-mot").textContent = e.mot;
+    if (e.mot === null) {   // libre : le chrono est tombé, pas de mot à révéler
+      $("b-haut").innerHTML = "<b>Temps écoulé !</b>";
+      $("b-mot").textContent = "";
+    } else {
+      $("b-haut").innerHTML = e.trouveur ? `<b>${esc(e.trouveur.pseudo)}</b> a trouvé ! C'était :` : "Personne n'a trouvé… C'était :";
+      $("b-mot").textContent = e.mot;
+    }
     $("suivant").textContent = e.trouveur ? `Au tour de ${e.trouveur.pseudo}` : "Joueur suivant";
     $("suivant").classList.remove("cache");
   }
@@ -140,7 +187,18 @@ function tic() {
 }
 setInterval(tic, 250);
 
-document.querySelectorAll(".lancer").forEach(b => { b.onclick = () => socket.emit("start", {code: CODE, mode: b.dataset.mode}); });
+function marquerDuree() {
+  document.querySelectorAll("[data-duree]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.duree === duree));
+}
+$("durees").onclick = e => {
+  const b = e.target.closest("[data-duree]");
+  if (!b) return;
+  duree = +b.dataset.duree;
+  localStorage.setItem("whiteboard_duree", duree);
+  marquerDuree();
+};
+marquerDuree();
+document.querySelectorAll(".lancer").forEach(b => { b.onclick = () => socket.emit("start", {code: CODE, mode: b.dataset.mode, duree}); });
 $("suivant").onclick = $("passer").onclick = () => socket.emit("suivant", {code: CODE});
 $("fin").onclick = () => socket.emit("lobby", {code: CODE});
 </script>

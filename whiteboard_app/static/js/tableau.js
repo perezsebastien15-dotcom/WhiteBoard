@@ -1,5 +1,6 @@
 // Rendu des traits, partagé TV / téléphone. Coordonnées en unités du tableau (1600 × 900).
 const LARGEUR = 1600, HAUTEUR = 900;
+let FOND = "#fff3c4";   // autour de la feuille, quand elle ne remplit pas le canvas
 
 // Peint un segment (ou un point) d'un trait, de l'indice i-1 à i, avec la vue v = {k, ox, oy}.
 function segment(ctx, trait, i, v) {
@@ -15,7 +16,7 @@ function segment(ctx, trait, i, v) {
 
 function peindreTout(ctx, traits, v) {
   const c = ctx.canvas;
-  ctx.fillStyle = "#d9dde3";
+  ctx.fillStyle = FOND;
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(v.ox, v.oy, LARGEUR * v.k, HAUTEUR * v.k);
@@ -40,9 +41,9 @@ function peindreTout(ctx, traits, v) {
 
 // Canvas net sur écran haute densité : taille interne = taille affichée × devicePixelRatio.
 function ajusterCanvas(canvas) {
-  const r = canvas.getBoundingClientRect(), d = window.devicePixelRatio || 1;
-  canvas.width = Math.round(r.width * d);
-  canvas.height = Math.round(r.height * d);
+  const d = window.devicePixelRatio || 1;   // client* : sans la bordure éventuelle du canvas
+  canvas.width = Math.round(canvas.clientWidth * d);
+  canvas.height = Math.round(canvas.clientHeight * d);
   return d;
 }
 

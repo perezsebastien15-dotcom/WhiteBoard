@@ -19,7 +19,8 @@ from flask import Flask, redirect, render_template, request, url_for
 from flask_socketio import SocketIO, emit, join_room
 
 PORT = 5011
-DUREE = 60                      # secondes pour faire deviner
+DUREE = 60                      # secondes pour faire deviner, par défaut
+DUREES = (0, 30, 45, 60, 90, 120, 180)   # choix du lobby TV ; 0 = sans chrono
 LARGEUR, HAUTEUR = 1600, 900    # tableau logique 16:9, celui de la TV
 COULEURS = ["#111111", "#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5", "#8e24aa", "#ec407a"]
 GOMME = "#ffffff"
@@ -60,7 +61,7 @@ verrou = threading.Lock()
 def salle(code):
     if code not in salles:
         salles[code] = {"phase": "LOBBY", "joueurs": {}, "dessinateur": None, "cartes": [],
-                        "mot": None, "fin": 0, "manche": 0, "traits": [], "deja": set(), "trouveur": None, "mode": "cartes"}
+                        "mot": None, "fin": 0, "manche": 0, "traits": [], "deja": set(), "trouveur": None, "mode": "cartes", "duree": DUREE}
     return salles[code]
 
 
@@ -70,10 +71,11 @@ def etat_public(s):
     return {
         "phase": s["phase"],
         "mode": s["mode"],
+        "duree": s["duree"],
         "joueurs": [{"id": j["id"], "pseudo": j["pseudo"], "connecte": j["connecte"]}
                     for j in s["joueurs"].values()],
         "dessinateur": d and {"id": d["id"], "pseudo": d["pseudo"]},
-        "reste": max(0, s["fin"] - time.time()) if s["phase"] == "DESSIN" and s["mode"] == "cartes" else None,
+        "reste": max(0, s["fin"] - time.time()) if s["phase"] == "DESSIN" and s["duree"] else None,
         "mot": s["mot"] if s["phase"] == "REVELATION" else None,
         "trouveur": t and {"id": t["id"], "pseudo": t["pseudo"]},
     }
@@ -122,9 +124,17 @@ def nouvelle_manche(code, s):
     s["mot"] = None
     s["traits"] = []
     s["manche"] += 1    # invalide le chrono de la manche précédente
+    if s["phase"] == "DESSIN":
+        lancer_chrono(code, s)
     socketio.emit("dessin", {"traits": []}, to=code)
     diffuser(code, s)
     envoyer_prive(s)
+
+
+def lancer_chrono(code, s):
+    if s["duree"]:
+        s["fin"] = time.time() + s["duree"]
+        socketio.start_background_task(chrono, code, s["manche"])
 
 
 def reveler(code, s):
@@ -201,8 +211,7 @@ def tv(code):
         url = f"https://{request.host}/play/{code}"   # derrière Traefik, pas l'IP du conteneur
     else:
         url = f"http://{ip_locale()}:{PORT}/play/{code}"
-    return render_template("tv.html", code=code, qr=qr_base64(url), url=url,
-                           couleurs=COULEURS, duree=DUREE)
+    return render_template("tv.html", code=code, qr=qr_base64(url), url=url, durees=DUREES, duree=DUREE)
 
 
 @app.route("/play/<code>")
@@ -285,6 +294,8 @@ def on_start(data):
             emit("refus", {"raison": "Il faut au moins 2 joueurs."})
             return
         s["mode"] = data.get("mode") if data.get("mode") in MODES else "cartes"
+        defaut = DUREE if s["mode"] == "cartes" else 0     # libre : les jeux de société ont leur sablier
+        s["duree"] = data.get("duree") if data.get("duree") in DUREES else defaut
         nouvelle_manche(code, s)
 
 
@@ -323,11 +334,9 @@ def on_choisir(data):
         s["mot"] = s["cartes"][idx]
         s["deja"].add(s["mot"])
         s["phase"] = "DESSIN"
-        s["fin"] = time.time() + DUREE
-        manche = s["manche"]
+        lancer_chrono(code, s)
         diffuser(code, s)
         envoyer_prive(s)
-    socketio.start_background_task(chrono, code, manche)
 
 
 @socketio.on("trouve")
