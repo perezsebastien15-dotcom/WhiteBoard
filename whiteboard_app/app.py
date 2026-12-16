@@ -26,6 +26,7 @@ COULEURS = ["#111111", "#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5", "#
 GOMME = "#ffffff"
 NB_CARTES = 3
 POINTS_MAX_LOT = 200
+POINTS_TROUVEUR, POINTS_DESSINATEUR = 1, 1   # mode cartes seulement
 MODES = ("cartes", "libre")     # libre : ni carte ni chrono, pour les jeux de société qui ont les leurs
 
 # Hub des comptes (VPS). Vide sur le Pi : tout le monde joue en invité.
@@ -71,12 +72,14 @@ def salle(code):
 def etat_public(s):
     d = s["joueurs"].get(s["dessinateur"])
     t = s["joueurs"].get(s["trouveur"])
+    n = s["joueurs"].get(prochain_dessinateur(s)) if s["phase"] == "REVELATION" else None
     return {
         "phase": s["phase"],
         "mode": s["mode"],
         "duree": s["duree"],
-        "joueurs": [{"id": j["id"], "pseudo": j["pseudo"], "connecte": j["connecte"]}
+        "joueurs": [{"id": j["id"], "pseudo": j["pseudo"], "connecte": j["connecte"], "score": j["score"]}
                     for j in s["joueurs"].values()],
+        "suivant": n and {"id": n["id"], "pseudo": n["pseudo"]},   # c'est son téléphone qui lance la manche
         "dessinateur": d and {"id": d["id"], "pseudo": d["pseudo"]},
         "reste": max(0, s["fin"] - time.time()) if s["phase"] == "DESSIN" and s["duree"] else None,
         "mot": s["mot"] if s["phase"] == "REVELATION" else None,
@@ -104,14 +107,14 @@ def tirer_cartes(s):
     if len(libres) < NB_CARTES:
         s["deja"].clear()
         libres = MOTS
-    return random.sample(libres, NB_CARTES)
+    cartes = random.sample(libres, NB_CARTES)
+    s["deja"].update(cartes)    # même les cartes écartées : un mot vu ne revient pas dans la partie
+    return cartes
 
 
 def prochain_dessinateur(s):
-    """Celui qui a trouvé, sinon le suivant dans l'ordre d'arrivée. Un téléphone en veille compte :
+    """Le suivant dans l'ordre d'arrivée, chacun son tour. Un téléphone en veille compte :
     il reçoit ses cartes au réveil (sauter les déconnectés redonnait toujours la main au même)."""
-    if s["trouveur"] in s["joueurs"]:
-        return s["trouveur"]
     tous = list(s["joueurs"])
     if not tous:
         return None
@@ -258,13 +261,17 @@ def on_join(data):
             j = next((x for x in s["joueurs"].values() if x.get("user") == compte["id"]), None)
         elif j and j.get("user"):
             j = None    # une place de compte ne se reprend que par le compte
+        elif not j and not compte and s["phase"] != "LOBBY":
+            # jeton perdu (page rouverte depuis le QR, autre navigateur) : même pseudo en partie = même joueur
+            j = next((x for x in s["joueurs"].values()
+                      if not x.get("user") and x["pseudo"].lower() == pseudo.lower()), None)
         if j:   # reconnexion : on rattache l'état existant au nouveau sid
             jid = j["id"]
             j["sid"], j["connecte"] = request.sid, True
         else:
             jid = str(uuid.uuid4())
             j = s["joueurs"][jid] = {"id": jid, "pseudo": pseudo, "sid": request.sid, "connecte": True,
-                                     "user": compte and compte["id"]}
+                                     "user": compte and compte["id"], "score": 0}
         emit("bienvenue", {"player_id": jid, "pseudo": j["pseudo"], "compte": bool(j.get("user"))})
         emit("dessin", {"traits": s["traits"]})
         diffuser(code, s)
@@ -299,17 +306,43 @@ def on_start(data):
         s["mode"] = data.get("mode") if data.get("mode") in MODES else "cartes"
         defaut = DUREE if s["mode"] == "cartes" else 0     # libre : les jeux de société ont leur sablier
         s["duree"] = data.get("duree") if data.get("duree") in DUREES else defaut
+        s["deja"].clear()
+        for j in s["joueurs"].values():
+            j["score"] = 0
         nouvelle_manche(code, s)
 
 
 @socketio.on("suivant")
 def on_suivant(data):
-    """TV : manche suivante, ou « Passer son tour » si le dessinateur a décroché."""
+    """TV : « Passer son tour » quand le joueur attendu a décroché (dessinateur, ou suivant à la révélation)."""
     code = str(data.get("code", ""))[:8]
     with verrou:
         s = salle(code)
+        if s["phase"] == "REVELATION":
+            s["dessinateur"] = prochain_dessinateur(s)   # on saute le suivant absent
         if s["phase"] != "LOBBY":
             nouvelle_manche(code, s)
+
+
+@socketio.on("pret")
+def on_pret(data):
+    """Téléphone du joueur suivant : « Je suis prêt » lance sa manche."""
+    code = str(data.get("code", ""))[:8]
+    with verrou:
+        s = salle(code)
+        j = joueur_du_sid(s)
+        if j and s["phase"] == "REVELATION" and j["id"] == prochain_dessinateur(s):
+            nouvelle_manche(code, s)
+
+
+@socketio.on("effacer")
+def on_effacer(data):
+    code = str(data.get("code", ""))[:8]
+    with verrou:
+        s = salle(code)
+        if dessinateur_actif(s):
+            s["traits"] = []
+            socketio.emit("dessin", {"traits": []}, to=code)
 
 
 @socketio.on("lobby")
@@ -335,7 +368,6 @@ def on_choisir(data):
         if not j or j["id"] != s["dessinateur"] or s["phase"] != "CHOIX" or idx not in range(NB_CARTES):
             return
         s["mot"] = s["cartes"][idx]
-        s["deja"].add(s["mot"])
         s["phase"] = "DESSIN"
         lancer_chrono(code, s)
         diffuser(code, s)
@@ -344,20 +376,21 @@ def on_choisir(data):
 
 @socketio.on("trouve")
 def on_trouve(data):
-    """Le dessinateur désigne qui a trouvé : celui-là dessinera la manche suivante.
-    En libre, pas de mot à révéler : il passe la main directement (à lui-même pour repartir d'une page blanche)."""
+    """Le dessinateur désigne qui a trouvé : points pour les deux, puis le tour passe au suivant dans l'ordre.
+    En libre, pas de mot ni de points : il passe directement la main au suivant."""
     code = str(data.get("code", ""))[:8]
     with verrou:
         s = salle(code)
         d = dessinateur_actif(s)
         qui = data.get("joueur")
-        if not d or qui not in s["joueurs"]:
+        if not d:
             return
         if s["mode"] == "libre":
-            s["trouveur"] = qui
             nouvelle_manche(code, s)
-        elif qui != d["id"]:
+        elif qui in s["joueurs"] and qui != d["id"]:
             s["trouveur"] = qui
+            s["joueurs"][qui]["score"] += POINTS_TROUVEUR
+            d["score"] += POINTS_DESSINATEUR
             reveler(code, s)
 
 

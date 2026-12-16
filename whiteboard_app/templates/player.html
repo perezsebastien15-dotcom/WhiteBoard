@@ -61,6 +61,7 @@
   .couleur.actif { box-shadow: 0 0 0 3px #fff inset; transform: translateY(-3px); }
   .outil { flex: 1; height: 48px; padding: 0 8px; font-size: 16px; }
   .outil.actif { background: var(--noir); color: var(--jaune); }
+  #panneau .gros { margin-top: 8px; }
   #trouve { flex: 1.3; background: var(--vert); font-size: 18px; }
 
   @media (orientation: landscape) {
@@ -102,6 +103,7 @@
       </div>
       <button class="outil" id="gomme" data-c="{{ gomme }}">Gomme</button>
       <button class="outil" id="recadrer">Zoom ×1</button>
+      <button class="outil" id="effacer">Effacer</button>
       <button class="outil" id="trouve">Trouvé !</button>
     </div>
   </div>
@@ -175,10 +177,13 @@ function afficher() {
     }
   } else if (etat.phase === "REVELATION") {
     texte = "Manche terminée";
-    const suivant = etat.trouveur?.id === moi.player_id ? "<br><b>Tu as trouvé : à toi de dessiner !</b>"
+    const trouve = etat.trouveur?.id === moi.player_id ? "<br><b>Tu as trouvé !</b>"
       : etat.trouveur ? `<br>Trouvé par <b>${esc(etat.trouveur.pseudo)}</b>` : "<br>Personne n'a trouvé";
-    panneau = etat.mot === null ? `<div class="mot">Temps écoulé !</div>`   // libre : rien à révéler
-      : `C'était :<div class="mot">${esc(etat.mot)}</div>${suivant}`;
+    const score = etat.mode === "cartes" ? `<br><small>Ton score : ${etat.joueurs.find(j => j.id === moi.player_id)?.score ?? 0}</small>` : "";
+    const suivant = etat.suivant?.id === moi.player_id ? `<button id="pret" class="gros">Je suis prêt</button>`
+      : etat.suivant ? `<small>Au tour de <b>${esc(etat.suivant.pseudo)}</b></small>` : "";
+    panneau = (etat.mot === null ? `<div class="mot">Temps écoulé !</div>`   // libre : rien à révéler
+      : `C'était :<div class="mot">${esc(etat.mot)}</div>${trouve}${score}`) + suivant;
   }
   $("texte").innerHTML = texte;
   $("panneau").innerHTML = panneau;
@@ -195,6 +200,7 @@ function afficher() {
   if (dessin && etaitCache) { zoom = 1; cadrer(); }
   tic();
 }
+$("panneau").onclick = e => { if (e.target.id === "pret") socket.emit("pret", {code: CODE}); };
 $("cartes").onclick = e => {
   const b = e.target.closest("button");
   if (b) socket.emit("choisir", {code: CODE, index: +b.dataset.i});
@@ -215,13 +221,13 @@ $("outils").onclick = e => {
     couleur = b.dataset.c;
     document.querySelectorAll("[data-c]").forEach(x => x.classList.toggle("actif", x === b));
   } else if (b.id === "recadrer") { zoom = 1; cadrer(); }
+  else if (b.id === "effacer") socket.emit("effacer", {code: CODE});
+  else if (b.id === "trouve" && etat.mode === "libre") socket.emit("trouve", {code: CODE});
   else if (b.id === "trouve") {
-    const libre = etat.mode === "libre";
     const autres = etat.joueurs.filter(j => j.id !== moi.player_id);
-    $("qui-trouve").innerHTML = `<p>${libre ? "Qui dessine ensuite ?" : "Qui a trouvé ?"}</p><div class="liste">`
+    $("qui-trouve").innerHTML = `<p>Qui a trouvé ?</p><div class="liste">`
       + autres.map(j => `<button data-j="${j.id}">${esc(j.pseudo)}</button>`).join("")
-      + (libre ? `<button data-j="${moi.player_id}">Moi, page blanche</button>` : "")
-      + `</div><button class="annuler">${libre ? "Annuler" : "Personne, je continue"}</button>`;
+      + `</div><button class="annuler">Personne, je continue</button>`;
     $("qui-trouve").classList.remove("cache");
   }
 };
@@ -241,6 +247,14 @@ async function garderEveille() {
 document.addEventListener("visibilitychange", garderEveille);
 document.addEventListener("pointerdown", garderEveille, {once: true});
 
+// Plein écran (Android ; l'iPhone ne le permet pas) : la barre d'adresse ne vient plus rogner la feuille.
+// Le balayage « retour » depuis le bord renvoyait vers l'appli qui a scanné le QR (l'appareil photo) : on le neutralise.
+document.addEventListener("pointerdown", () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({navigationUI: "hide"}).catch(() => {});
+  if (!history.state?.piege) history.pushState({piege: true}, "");
+});
+addEventListener("popstate", () => history.pushState({piege: true}, ""));
+
 // --- Vue : zoom et déplacement ---------------------------------------------
 function borner(v, taille, place) {
   return taille <= place ? (place - taille) / 2 : Math.min(0, Math.max(place - taille, v));
@@ -258,7 +272,8 @@ function cadrer() {
   const k = base * zoom;
   poser(k, canvas.width / 2 - (zoom === 1 ? LARGEUR / 2 : cx) * k, canvas.height / 2 - (zoom === 1 ? HAUTEUR / 2 : cy) * k);
 }
-addEventListener("resize", () => setTimeout(cadrer, 100));   // l'orientation n'a pas fini de tourner au premier resize
+// Le canvas change de taille sans resize de la fenêtre (mot sur deux lignes, barre d'adresse) : on suit le canvas lui-même.
+new ResizeObserver(() => cadrer()).observe(canvas);
 
 // --- Doigts : un doigt dessine, deux doigts zooment / déplacent -------------
 const doigts = new Map();
@@ -266,7 +281,7 @@ let trace = null, lot = [], pince = null;
 
 function ecran(e) {
   const r = canvas.getBoundingClientRect();
-  return {x: (e.clientX - r.left) * dpr, y: (e.clientY - r.top) * dpr};
+  return {x: (e.clientX - r.left) * canvas.width / r.width, y: (e.clientY - r.top) * canvas.height / r.height};
 }
 function versTableau(p) {
   return [Math.min(LARGEUR, Math.max(0, (p.x - vue.ox) / vue.k)), Math.min(HAUTEUR, Math.max(0, (p.y - vue.oy) / vue.k))];

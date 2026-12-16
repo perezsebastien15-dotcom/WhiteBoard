@@ -83,7 +83,7 @@
   <div id="bandeau" class="bloc cache">
     <div class="petit" id="b-haut"></div>
     <div class="grand" id="b-mot"></div>
-    <button id="suivant" class="vert">Joueur suivant</button>
+    <div class="petit" id="b-suivant"></div>
   </div>
 
   <div id="lobby" class="voile">
@@ -139,7 +139,7 @@ socket.on("refus", d => { $("message").textContent = d.raison; });
 function puce(j, i, e) {
   const dessine = e.dessinateur && e.dessinateur.id === j.id;
   const style = dessine ? "" : `style="background:${TEINTES[i % TEINTES.length]}"`;
-  return `<div class="puce${dessine ? " dessine" : ""}${j.connecte ? "" : " off"}" ${style}>${esc(j.pseudo)}${dessine ? " · dessine" : ""}</div>`;
+  return `<div class="puce${dessine ? " dessine" : ""}${j.connecte ? "" : " off"}" ${style}>${esc(j.pseudo)}${dessine ? " · dessine" : ""}${e.mode === "cartes" ? ` · ${j.score}` : ""}</div>`;
 }
 
 socket.on("etat", e => {
@@ -157,15 +157,16 @@ socket.on("etat", e => {
 
   const d = e.dessinateur ? esc(e.dessinateur.pseudo) : "";
   $("qui").innerHTML = e.phase !== "DESSIN" ? "" : e.mode === "libre" ? `${d} dessine` : `${d} dessine · devinez !`;
-  const absent = e.dessinateur && !e.joueurs.find(j => j.id === e.dessinateur.id)?.connecte;
-  $("passer").classList.toggle("cache", !(absent && (e.phase === "CHOIX" || e.phase === "DESSIN")));
+  const attendu = e.phase === "REVELATION" ? e.suivant : e.dessinateur;   // celui dont le téléphone doit agir
+  const absent = attendu && !e.joueurs.find(j => j.id === attendu.id)?.connecte;
+  $("passer").classList.toggle("cache", !(absent && e.phase !== "LOBBY"));
   $("fin").classList.toggle("cache", e.phase === "LOBBY");
 
   $("bandeau").classList.toggle("cache", e.phase !== "CHOIX" && e.phase !== "REVELATION");
   if (e.phase === "CHOIX") {
     $("b-haut").innerHTML = `<b>${d}</b> choisit un mot…`;
     $("b-mot").textContent = "";
-    $("suivant").classList.add("cache");
+    $("b-suivant").textContent = "";
   } else if (e.phase === "REVELATION") {
     if (e.mot === null) {   // libre : le chrono est tombé, pas de mot à révéler
       $("b-haut").innerHTML = "<b>Temps écoulé !</b>";
@@ -174,8 +175,7 @@ socket.on("etat", e => {
       $("b-haut").innerHTML = e.trouveur ? `<b>${esc(e.trouveur.pseudo)}</b> a trouvé ! C'était :` : "Personne n'a trouvé… C'était :";
       $("b-mot").textContent = e.mot;
     }
-    $("suivant").textContent = e.trouveur ? `Au tour de ${e.trouveur.pseudo}` : "Joueur suivant";
-    $("suivant").classList.remove("cache");
+    $("b-suivant").innerHTML = e.suivant ? `Au tour de <b>${esc(e.suivant.pseudo)}</b> : « Je suis prêt » sur ton téléphone` : "";
   }
   tic();
 });
@@ -199,7 +199,7 @@ $("durees").onclick = e => {
 };
 marquerDuree();
 document.querySelectorAll(".lancer").forEach(b => { b.onclick = () => socket.emit("start", {code: CODE, mode: b.dataset.mode, duree}); });
-$("suivant").onclick = $("passer").onclick = () => socket.emit("suivant", {code: CODE});
+$("passer").onclick = () => socket.emit("suivant", {code: CODE});
 $("fin").onclick = () => socket.emit("lobby", {code: CODE});
 </script>
 </body>

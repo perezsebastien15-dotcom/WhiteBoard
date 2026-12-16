@@ -61,34 +61,57 @@ assert s["phase"] == "DESSIN", "on ne se désigne pas soi-même"
 a.emit("trouve", {"code": "ABCD", "joueur": idc})
 e = recu(tv, "etat")[-1]
 assert s["phase"] == "REVELATION" and e["mot"] == cartes[1] and e["trouveur"]["pseudo"] == "Chloé"
-tv.emit("suivant", {"code": "ABCD"})
-assert s["phase"] == "CHOIX" and s["dessinateur"] == idc and s["traits"] == [], "celui qui a trouvé dessine"
+assert {j["pseudo"]: j["score"] for j in e["joueurs"]} == {"Alice": 1, "Bob": 0, "Chloé": 1}
+assert e["suivant"]["id"] == idb, "chacun son tour, pas celui qui a trouvé"
+c.emit("pret", {"code": "ABCD"})
+assert s["phase"] == "REVELATION", "seul le suivant lance la manche"
+b.emit("pret", {"code": "ABCD"})
+assert s["phase"] == "CHOIX" and s["dessinateur"] == idb and s["traits"] == []
+assert not set(recu(b, "prive")[-1]["cartes"]) & set(cartes), "un mot vu ne revient pas"
+
+# Effacer la feuille : seul le dessinateur.
+b.emit("choisir", {"code": "ABCD", "index": 0})
+b.emit("t_debut", {"code": "ABCD", "c": "#111111", "w": 12, "p": [5, 5]})
+a.emit("effacer", {"code": "ABCD"})
+assert s["traits"]
+b.emit("effacer", {"code": "ABCD"})
+assert s["traits"] == [] and recu(tv, "dessin")[-1] == {"traits": []}
 
 # Personne n'a trouvé : rotation, même vers un téléphone en veille.
-c.emit("choisir", {"code": "ABCD", "index": 0})
 s["fin"] = 0
 wb.chrono("ABCD", s["manche"])
 assert s["phase"] == "REVELATION" and s["trouveur"] is None
-b.disconnect()
-tv.emit("suivant", {"code": "ABCD"})
+c.emit("pret", {"code": "ABCD"})
+c.emit("choisir", {"code": "ABCD", "index": 0})
+s["fin"] = 0
+wb.chrono("ABCD", s["manche"])
+a.emit("pret", {"code": "ABCD"})
 assert s["dessinateur"] == ida, "après Chloé (dernière arrivée), on revient au premier"
+a.emit("choisir", {"code": "ABCD", "index": 0})
+s["fin"] = 0
+wb.chrono("ABCD", s["manche"])
+b.disconnect()
+assert recu(tv, "etat")[-1]["suivant"]["id"] == idb, "Bob déconnecté reste dans la rotation"
 tv.emit("suivant", {"code": "ABCD"})
-assert s["dessinateur"] == idb, "Bob déconnecté reste dans la rotation"
+assert s["dessinateur"] == idc, "la TV passe le tour du suivant absent"
+
+# Jeton perdu (page rouverte depuis le QR) : même pseudo en partie = même place, pas de doublon.
+b = sio()
+b.emit("join", {"code": "ABCD", "pseudo": "bob"})
+assert recu(b, "bienvenue")[0]["player_id"] == idb and len(s["joueurs"]) == 3
 print("OK")
 
-# Mode libre : ni carte ni chrono, le dessinateur passe la main (à lui-même = page blanche).
+# Mode libre : ni carte ni chrono, « Passer la main » va au suivant dans l'ordre.
 tv.emit("lobby", {"code": "ABCD"})
 tv.emit("start", {"code": "ABCD", "mode": "libre"})
 assert s["phase"] == "DESSIN" and s["mode"] == "libre" and s["cartes"] == []
 assert recu(tv, "etat")[-1]["reste"] is None
 dess = s["dessinateur"]
-cli = {ida: a, idc: c}[dess]
+cli = {ida: a, idb: b, idc: c}[dess]
 cli.emit("t_debut", {"code": "ABCD", "c": "#111111", "w": 12, "p": [5, 5]})
-cli.emit("trouve", {"code": "ABCD", "joueur": dess})
-assert s["phase"] == "DESSIN" and s["dessinateur"] == dess and s["traits"] == []
-autre = ida if dess == idc else idc
-cli.emit("trouve", {"code": "ABCD", "joueur": autre})
-assert s["dessinateur"] == autre
+cli.emit("trouve", {"code": "ABCD"})
+ordre = list(s["joueurs"])
+assert s["phase"] == "DESSIN" and s["traits"] == [] and s["dessinateur"] == ordre[(ordre.index(dess) + 1) % 3]
 
 # Compte du hub : même pseudo, et sa place se reprend depuis un autre appareil.
 wb.compte_hub = lambda cookies: {"id": 7, "pseudo": "Sebin"}
