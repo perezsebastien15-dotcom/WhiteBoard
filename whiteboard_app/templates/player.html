@@ -134,7 +134,11 @@ socket.on("connect", () => {
   if (moi) rejoindre(moi.pseudo, moi.compte);
   else if (COMPTE) rejoindre(null, true);
 });
-socket.on("refus", d => { $("erreur").textContent = d.raison; });
+socket.on("refus", d => {   // aussi sur une reconnexion : l'erreur doit se voir, pas rester sous l'écran de jeu
+  $("erreur").textContent = d.raison;
+  $("rejoindre").classList.remove("cache");
+  $("jeu").classList.add("cache");
+});
 if (COMPTE) $("avec-compte").onclick = () => rejoindre(null, true);
 $("entrer").onclick = () => { const p = $("pseudo").value.trim(); if (p) rejoindre(p); };
 $("pseudo").onkeydown = e => { if (e.key === "Enter") $("entrer").click(); };
@@ -247,6 +251,16 @@ async function garderEveille() {
 }
 document.addEventListener("visibilitychange", garderEveille);
 document.addEventListener("pointerdown", garderEveille, {once: true});
+
+// Retour sur l'onglet : la socket se croit vivante jusqu'à ~45 s alors que le serveur l'a coupée
+// (onglet gelé). On se ré-annonce ; sans réponse sous 3 s, on force une reconnexion.
+function revenir() {
+  if (document.visibilityState !== "visible" || !moi || !socket.connected) return;
+  socket.timeout(3000).emit("join", {code: CODE, pseudo: moi.pseudo, compte: moi.compte, player_id: moi.player_id},
+    err => { if (err) socket.disconnect().connect(); });
+}
+document.addEventListener("visibilitychange", revenir);
+window.addEventListener("pageshow", e => { if (e.persisted) revenir(); });
 
 // Plein écran (Android ; l'iPhone ne le permet pas) : la barre d'adresse ne vient plus rogner la feuille.
 // Le balayage « retour » depuis le bord renvoyait vers l'appli qui a scanné le QR (l'appareil photo) : on le neutralise.
