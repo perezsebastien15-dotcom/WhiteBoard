@@ -41,6 +41,7 @@
   button:active { transform: translate(.4vh, .4vh); box-shadow: .2vh .2vh 0 var(--noir); }
   button:disabled { opacity: .45; cursor: default; }
   button.rose { background: var(--rose); } button.vert { background: var(--vert); }
+  .retour-hub { position: absolute; top: 3vh; left: 3vh; color: var(--noir); font-weight: 800; font-size: 2.6vh; }
   header button { font-size: 2.2vh; padding: .8vh 2vh; border-radius: 1.4vh; }
 
   .voile { position: fixed; inset: 0; background: var(--jaune); display: flex; flex-direction: column; align-items: center;
@@ -87,6 +88,7 @@
   </div>
 
   <div id="lobby" class="voile">
+    {% if hub %}<a class="retour-hub" href="{{ hub }}">← Hub</a>{% endif %}
     <div class="logo">WHITE<span>BOARD</span></div>
     <div class="grille">
       <div class="qr bloc"><img src="{{ qr }}" alt="QR code de la salle"><div class="url">{{ url }}</div></div>

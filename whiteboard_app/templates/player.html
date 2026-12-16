@@ -87,6 +87,7 @@
     <button id="entrer" class="gros">Rejoindre</button>
     {% if not compte and connexion %}<a href="{{ connexion }}">J'ai un compte : me connecter</a>{% endif %}
     <div id="erreur"></div>
+    {% if hub %}<a href="{{ hub }}">← Retour au hub</a>{% endif %}
   </div>
 
   <div id="jeu" class="cache">

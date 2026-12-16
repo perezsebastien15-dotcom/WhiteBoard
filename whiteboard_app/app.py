@@ -217,7 +217,7 @@ def tv(code):
         url = f"https://{request.host}/play/{code}"   # derrière Traefik, pas l'IP du conteneur
     else:
         url = f"http://{ip_locale()}:{PORT}/play/{code}"
-    return render_template("tv.html", code=code, qr=qr_base64(url), url=url, durees=DUREES, duree=DUREE)
+    return render_template("tv.html", code=code, qr=qr_base64(url), url=url, durees=DUREES, duree=DUREE, hub=HUB_URL)
 
 
 @app.route("/play/<code>")
@@ -225,7 +225,7 @@ def play(code):
     compte = compte_hub(request.cookies)
     retour = f"https://{request.host}/play/{code}"
     return render_template("player.html", code=code, couleurs=COULEURS, gomme=GOMME,
-                           compte=compte and compte["pseudo"],
+                           compte=compte and compte["pseudo"], hub=HUB_URL,
                            connexion=f"{HUB_URL}/#/connexion?retour={quote(retour, safe='')}" if HUB_URL else "")
 
 
