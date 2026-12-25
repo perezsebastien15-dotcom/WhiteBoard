@@ -321,3 +321,404 @@ Quand les poules auront des dents
 Se jeter dans la gueule du loup
 Tirer les vers du nez
 Vendre la peau de l'ours
+Agrafeuse
+Aigle
+Allumette
+Ampoule
+Âne
+Antenne parabolique
+Appareil photo
+Aquarium
+Arbre
+Arc de triomphe
+Armoire
+Armure
+Asperge
+Astérix
+Aubergine
+Avocat
+Baguette de pain
+Baguette magique
+Baignoire
+Balance
+Banc
+Bandana
+Barbe à papa
+Barrage
+Baskets
+Bélier
+Berceau
+Béret
+Biche
+Bibliothèque
+Boîte aux lettres
+Bol de céréales
+Bonnet
+Borne d'arcade
+Botte
+Bouche
+Bouclier
+Bouée
+Boulanger
+Boulon
+Bouquet de fleurs
+Bouteille à la mer
+Boxeur
+Bretelles
+Brocoli
+Brosse à cheveux
+Bûcheron
+Bulldozer
+Bus
+Cabane dans les arbres
+Cabine téléphonique
+Cadeau
+Cadre photo
+Cage à oiseaux
+Calculatrice
+Calendrier
+Camembert
+Caméra
+Canne à pêche
+Canon
+Capitaine Crochet
+Caravane
+Carrosse
+Carte au trésor
+Cascade
+Casque audio
+Casserole
+Cendrillon
+Cerf
+Cerveau
+Chaise longue
+Champ de tournesols
+Chapeau de paille
+Chariot de supermarché
+Charlie Chaplin
+Chasse d'eau
+Chenille
+Chèvre
+Chimpanzé
+Cible
+Cigogne
+Cintre
+Cirque
+Citron
+Clavier
+Cléopâtre
+Coiffeur
+Commode
+Concombre
+Cône de chantier
+Coquillage
+Corbeau
+Cornemuse
+Couteau suisse
+Cravate
+Crayon
+Cuillère
+Cupidon
+Danseuse étoile
+Dauphin
+Dentifrice
+Détective
+Dindon
+Dominos
+Donut
+Douche
+Drapeau
+Dromadaire
+Drone
+Éclair
+Écharpe
+Écluse
+Éolienne
+Épée
+Éponge
+Équilibriste
+Escalade
+Étoile de mer
+Étoile filante
+Facteur
+Faucille
+Fauteuil roulant
+Fée
+Fenêtre
+Fer à cheval
+Fermier
+Flamme olympique
+Flûte
+Fondue
+Fontaine
+Forêt
+Four à pizza
+Frankenstein
+Funambule
+Gant de boxe
+Gendarme
+Gilet de sauvetage
+Girouette
+Gladiateur
+Golf
+Gondole
+Goutte d'eau
+Gratte-ciel
+Guêpe
+Guirlande
+Haltères
+Hamster
+Haricot
+Harpe
+Harry Potter
+Homard
+Homme invisible
+Homme des cavernes
+Hot-dog
+Hula hoop
+Iceberg
+Imprimante
+Infirmière
+Jardinier
+Jeu de cartes
+Jeu d'échecs
+Joker
+Judo
+Jupe
+Kiwi
+Lance-pierre
+Lapin
+Lasso
+Lave-vaisselle
+Lit superposé
+Livre
+Locomotive
+Louche
+Luge
+Lune
+Lutin
+Maïs
+Maillot de bain
+Maison hantée
+Manchot
+Mante religieuse
+Mappemonde
+Marelle
+Masque de plongée
+Médaille
+Médecin
+Menhir
+Mickey
+Microphone
+Miroir
+Moissonneuse
+Mona Lisa
+Montagnes russes
+Montre
+Moto
+Mouche
+Mouffette
+Moufles
+Mousquetaire
+Mur de briques
+Nain de jardin
+Noix de coco
+Nounours
+Oasis
+Obélix
+Œil
+Oignon
+Orage
+Orang-outan
+Orchestre
+Oreiller
+Os
+Paille
+Palmier
+Pancarte
+Panda
+Panier de basket
+Panneau stop
+Papier toilette
+Parasol
+Parfum
+Passeport
+Pastèque
+Peigne
+Peintre
+Pélican
+Pelle
+Perceuse
+Phoque
+Pigeon
+Pince à linge
+Pinceau
+Ping-pong
+Piscine
+Pissenlit
+Plage
+Planche à repasser
+Planche de surf
+Poire
+Poisson-clown
+Policier
+Pomme de terre
+Pont-levis
+Porc-épic
+Porte-clés
+Poupées russes
+Poussette
+Poussin
+Prison
+Punaise
+Quille
+Radeau
+Raisin
+Raton laveur
+Réfrigérateur
+Règle
+Rideau
+Robinet
+Robin des Bois
+Rollers
+Roue
+Rouleau à pâtisserie
+Salière
+Samouraï
+Sanglier
+Sandwich
+Satellite
+Saucisson
+Saut à l'élastique
+Sauterelle
+Savon
+Scorpion
+Seau
+Serrure
+Sifflet
+Singe
+Souris
+Sparadrap
+Sphinx
+Station-service
+Sudoku
+Sumo
+Sushi
+Tambour
+Tarzan
+Tatouage
+Taureau
+Télécommande
+Téléphérique
+Télescope
+Télévision
+Tétine
+Thermomètre
+Tigre
+Tipi
+Tornade
+Totem
+Toupie
+Tour de Pise
+Traîneau
+Trèfle à quatre feuilles
+Tresse
+Tricot
+Trombone
+Trompette
+Trottinette
+Tuba
+Tunnel
+Usine
+Vétérinaire
+Violon
+Voilier
+Voiture de course
+Volant de badminton
+Wagon
+Xylophone
+Yaourt
+Yéti
+Yoyo
+Appeler un chat un chat
+Avoir d'autres chats à fouetter
+Avoir la langue bien pendue
+Avoir la puce à l'oreille
+Avoir la tête comme une pastèque
+Avoir le nez dans le guidon
+Avoir les pieds sur terre
+Avoir les mains liées
+Avoir plusieurs cordes à son arc
+Avoir quelqu'un dans le collimateur
+Avoir un coup de barre
+Avoir un trou de mémoire
+Avoir une dent contre quelqu'un
+Avoir une peur bleue
+Avoir une taille de guêpe
+Avoir un œil de lynx
+Battre le fer tant qu'il est chaud
+Boire la tasse
+Brûler les étapes
+Ça ne casse pas trois pattes à un canard
+Changer son fusil d'épaule
+Chercher la petite bête
+Clouer le bec
+Crier sur tous les toits
+Couper la poire en deux
+Couper le cordon
+Courir deux lièvres à la fois
+Dévorer un livre
+Donner un coup de main
+Donner de la confiture aux cochons
+Entrer comme dans un moulin
+En avoir plein le dos
+Être à cheval sur les principes
+Être au bout du rouleau
+Être au four et au moulin
+Être aux anges
+Être bête comme ses pieds
+Être comme chien et chat
+Être dans le même bateau
+Être fort comme un bœuf
+Être le bouc émissaire
+Être rouge comme une tomate
+Être sur un petit nuage
+Être tiré à quatre épingles
+Être un panier percé
+Être une langue de vipère
+Être une tête de mule
+Faire le pied de grue
+Faire tapisserie
+Faire un froid de canard
+Il y a anguille sous roche
+L'arbre qui cache la forêt
+La nuit, tous les chats sont gris
+Le chat parti, les souris dansent
+Les carottes sont cuites
+Les murs ont des oreilles
+Marcher à pas de loup
+Mettre de l'eau dans son vin
+Mettre les voiles
+Mettre tous ses œufs dans le même panier
+Montrer patte blanche
+Payer en monnaie de singe
+Perdre la boule
+Perdre le fil
+Pleurer des larmes de crocodile
+Prendre la mouche
+Ramener sa fraise
+Rouler sur l'or
+S'emmêler les pinceaux
+Sauter du coq à l'âne
+Se mettre le doigt dans l'œil
+Se regarder le nombril
+Se tourner les pouces
+Tendre l'autre joue
+Tenir la chandelle
+Tirer la couverture à soi
+Tirer sur la corde
+Tourner la page
+Un éléphant dans un magasin de porcelaine
+Voir la vie en rose
+Voir trente-six chandelles
+Voler de ses propres ailes
